@@ -1,0 +1,18 @@
+{
+  "name": "implement-spec",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The implement-spec skill as four Backseat machines: a lead that works a task graph's frontier with an implementer per ticket, merges each onto one integration branch, reviews it and closes the work out.",
+  "scripts": {
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "backseat-ai": "workspace:*",
+    "xstate": "^5.32.6",
+    "zod": "^4.5.4"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

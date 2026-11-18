@@ -23,7 +23,7 @@ npx skills add pottedmeat/backseat-ai --skill backseat-ai
 | Path | What it is |
 | --- | --- |
 | `packages/backseat-ai` | The published package. `src/compiler` turns one TypeScript value into the machine the runtime registers, verified where it is built. `src/runtime` drives an actor one call at a time and keeps its run. `src/cli` is the bin, `backseat-ai`, and `cli()`, which a project's own `cli.ts` calls to front its machines. |
-| `demos/*` | Real projects consuming Backseat as an installed package: [`one-value`](demos/one-value/README.md), the surface fixture, plus [`pr-review`](demos/pr-review/README.md) and [`deep-research`](demos/deep-research/README.md), which has the recorded run. |
+| `demos/*` | Real projects consuming Backseat as an installed package: [`one-value`](demos/one-value/README.md), the surface fixture, plus [`pr-review`](demos/pr-review/README.md), [`implement-spec`](demos/implement-spec/README.md) and [`deep-research`](demos/deep-research/README.md), which has the recorded run. |
 | `docs/` | The documentation, and in [`docs/adr/`](docs/adr/) the decisions behind it. |
 | `GLOSSARY.md` | The words the docs and the code use. |
 | `skills/backseat-ai` | The companion skill, installed with `npx skills add`. |

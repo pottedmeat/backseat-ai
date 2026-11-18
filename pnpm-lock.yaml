@@ -37,6 +37,22 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  demos/implement-spec:
+    dependencies:
+      backseat-ai:
+        specifier: workspace:*
+        version: link:../../packages/backseat-ai
+      xstate:
+        specifier: ^5.32.6
+        version: 5.32.6
+      zod:
+        specifier: ^4.5.4
+        version: 4.5.4
+    devDependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   demos/one-value:
     dependencies:
       backseat-ai:
