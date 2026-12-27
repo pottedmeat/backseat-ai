@@ -783,13 +783,14 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
     const schema = renderSchema(contractOf(enabled, snap.context))
     const key = listedKey(state, enabled.type, targetId)
     const digest = createHash('sha256').update(JSON.stringify([group.description, entry.description, entry.requires, schema])).digest('base64url').slice(0, 16)
-    if (!full && listed[key] === digest && shown[shownKey(enabled.type, shownUnder(res, enabled))] === schema) {
+    const schemaShown = shown[shownKey(enabled.type, shownUnder(res, enabled))] === schema
+    if (!full && listed[key] === digest && schemaShown) {
       entry.listed = true
       group.events.push(entry)
       continue
     }
     printed[key] = digest
-    if (shown[shownKey(enabled.type, shownUnder(res, enabled))] !== schema) {
+    if (!schemaShown) {
       entry.schema = schema
       presented.push({ type: AGENT_PRESENTED, eventType: enabled.type, targetId: shownUnder(res, enabled), schema })
     } else {
