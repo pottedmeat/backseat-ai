@@ -7,7 +7,7 @@ export default defineConfig({
     // root's alias does not also swallow its subpaths.
     alias: [
       { find: /^backseat-ai$/, replacement: fileURLToPath(new URL('packages/backseat-ai/src/index.ts', import.meta.url)) },
-      { find: /^backseat-ai\/(cli)$/, replacement: fileURLToPath(new URL('packages/backseat-ai/src/$1/index.ts', import.meta.url)) },
+      { find: /^backseat-ai\/(cli|testing)$/, replacement: fileURLToPath(new URL('packages/backseat-ai/src/$1/index.ts', import.meta.url)) },
     ],
   },
   test: {

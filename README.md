@@ -41,7 +41,7 @@ pnpm test       # vitest, against sources — no build needed first
 ```
 
 A demo imports `backseat-ai` as a user would, through its `exports` to `dist`. Under test, vitest aliases
-`backseat-ai` and `backseat-ai/cli` onto their `src`, so a test runs against source rather than
+`backseat-ai`, `backseat-ai/cli` and `backseat-ai/testing` onto their `src`, so a test runs against source rather than
 the last `dist`. Building is only needed to run the
 tools themselves — which the demos do: `pnpm build`, then `node cli.ts --drive` from `demos/one-value`.
 
