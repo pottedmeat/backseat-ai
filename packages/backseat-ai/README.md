@@ -83,6 +83,7 @@ npx skills add pottedmeat/backseat-ai --skill backseat-ai
 | --- | --- |
 | `backseat-ai` | Machine files: `backseat`, `collectChildren`, `RejectedEvent`, `scratchDir`, `currentRun`, and the collection types. |
 | `backseat-ai/cli` | `cli()`, which a project's `cli.ts` calls. |
+| `backseat-ai/testing` | A project's own tests: `createRuntime`, `memoryStore`, `fileStore`, `setCurrentRun` and the `render` functions, to drive a machine in-process. A run made this way has no trace, lock or pin. |
 
 What reads a project's machines runs through its `cli.ts`, so they are driven, linted and drawn by the copy of
 Backseat that built them. `node cli.ts --drive` is the agent's, above. `node cli.ts` is for people, not agents:

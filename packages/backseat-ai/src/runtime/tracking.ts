@@ -17,7 +17,7 @@ export type AgentTrackingContext = {
   /**
    * `"<state> <eventType>-><targetId>"` to a digest of the move's rendered text, for each move printed whole while the
    * actor was in `<state>` (its active atomic state ids, comma-joined). A later response there prints that move by name
-   * alone until its text changes (ADR-0016).
+   * alone until its text changes, or its schema was last shown differently from another state (ADR-0016).
    */
   listed: Record<string, string>
   /** Whether this actor's driver has been given the drive protocol. Delivered once, on the first response it receives. */

@@ -215,7 +215,8 @@ Offered — each shown in full on an earlier response in this state; call descri
 **A move shown whole is then named alone.** That's the second half of `005`. A move printed whole while the actor was
 in a state is printed by name on later responses in that state, for as long as its text doesn't change
 ([ADR-0016](./adr/0016-a-move-shown-whole-is-then-named.md)). The text is the destination's description, the move's
-description, its `Requires:` line and its schema. A destination whose every move is named loses its heading.
+description, its `Requires:` line and its schema. A move whose schema was last shown differently from another state is
+printed whole again too. A destination whose every move is named loses its heading.
 "In that state" lasts the actor's life, so a state entered again later also names its moves.
 
 A move whose text did change is printed whole again. A worker's `search.results` schema is the query it's on, so every
