@@ -236,6 +236,43 @@ describe('discovery and progressive disclosure', () => {
     expect(Object.values(back).every((e) => e.listed)).toBe(true)
   })
 
+  it('prints a move whole again when the same move was last shown with another schema from another state', async () => {
+    // One closing move, one destination, two states that each ask a different payload of it. A driver closed the first
+    // state, met the second state's shape, came back, and was shown the move by name: the last schema on its page was
+    // the other state's, and it sent that (`{cites}` where the state wanted `{findings, cites}`). A move is named alone only while the schema last shown for it is this one.
+    const closer = setup({
+      types: {
+        context: {} as { agent: AgentTrackingContext },
+        events: {} as AgentTrackingEvent | { type: 'done'; findings?: string; cites?: string[] } | { type: 'toA' } | { type: 'toV' },
+        meta: {} as AgentMeta,
+      },
+    }).createMachine({
+      id: 'closer',
+      description: 'Closer.',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      initial: 'a',
+      states: {
+        a: { description: 'A.', on: { done: { target: 'hub', description: 'Close.', meta: { schema: z.object({ findings: z.string() }) } } } },
+        v: { description: 'V.', on: { done: { target: 'hub', description: 'Close.', meta: { schema: z.object({ cites: z.array(z.string()) }) } } } },
+        hub: { description: 'Hub.', on: { toA: { target: 'a', description: 'To A.' }, toV: { target: 'v', description: 'To V.' } } },
+      },
+    })
+    const rt = createRuntime({ machines: { closer }, createId: () => 'c1' })
+    const done = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events).find((e) => e.type === 'done')
+
+    expect(done(await rt.create('closer'))?.schema).toContain('findings')
+    await rt.send('c1', { type: 'done', findings: 'f' })
+    expect(done(await rt.send('c1', { type: 'toV' }))?.schema).toContain('cites')
+    await rt.send('c1', { type: 'done', cites: [] })
+
+    const back = done(await rt.send('c1', { type: 'toA' }))
+    expect(back?.listed).toBeUndefined()
+    expect(back?.schema).toContain('findings')
+    // And once this state's shape is the one last shown, the move is named alone again.
+    expect(done(await rt.snapshot('c1'))?.listed).toBe(true)
+  })
+
   it('shows a read move declared on the root once per actor, not again in every state it is listed under', async () => {
     // A targetless root move is listed under whichever state the actor is in. Keyed by that, its schema was re-sent,
     // unchanged, on the first arrival at every state: one arrival re-sent 58 such schemas, 13.5 KB (ADR-0016). A

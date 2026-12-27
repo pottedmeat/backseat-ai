@@ -757,7 +757,8 @@ function dataOf(snap: AnyMachineSnapshot, event?: DataEvent): unknown {
  *
  * A move this actor was shown whole in the state it is in now, and whose text has not changed since, is `listed` and
  * printed by name alone (ADR-0016): the full list cost every response in a state ~4K tokens to say again what the first
- * one said. `full` — `describe` without an event — prints every move whole.
+ * one said. Not while the schema last shown for that move is another state's: the driver would send the shape on its
+ * page. `full` — `describe` without an event — prints every move whole.
  */
 function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrackingEvent[], waiting: (enabled: EnabledTransition) => boolean, full: boolean): Summary['targets'] {
   const agent = (snap.context as { agent?: AgentTrackingContext }).agent
@@ -782,7 +783,7 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
     const schema = renderSchema(contractOf(enabled, snap.context))
     const key = listedKey(state, enabled.type, targetId)
     const digest = createHash('sha256').update(JSON.stringify([group.description, entry.description, entry.requires, schema])).digest('base64url').slice(0, 16)
-    if (!full && listed[key] === digest) {
+    if (!full && listed[key] === digest && shown[shownKey(enabled.type, shownUnder(res, enabled))] === schema) {
       entry.listed = true
       group.events.push(entry)
       continue
