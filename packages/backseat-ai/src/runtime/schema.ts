@@ -77,7 +77,7 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
     case 'default':
     case 'prefault':
     case 'readonly':
-      return value === undefined || value === null || hasShape(def.innerType, value)
+      return value === undefined || (value === null && def.type === 'nullable') || hasShape(def.innerType, value)
     case 'pipe':
       return hasShape(def.in, value)
     case 'lazy':

@@ -678,6 +678,17 @@ describe('send', () => {
     expect(contentOnly({ id: 'x' })).toBe(true)
   })
 
+  it('takes a null the schema catches as shape under a wrapper too, and one the schema allows as no fault', () => {
+    // Only `.nullable()` takes a null. The other wrappers hand it on to the catch, which throws it away unsaid (ADR-0021).
+    const contentOnly = (note: z.ZodType) => {
+      const validated = validatePayload(z.object({ id: z.string().min(2), note }), { id: 'x', note: null })
+      return !validated.ok && validated.contentOnly
+    }
+    const caught = z.string().catch('none')
+    for (const note of [caught.optional(), caught.default('d'), caught.readonly()]) expect(contentOnly(note)).toBe(false)
+    for (const note of [caught.nullable(), z.string().nullable().optional(), z.object({ a: z.string() }).nullable().default(null)]) expect(contentOnly(note)).toBe(true)
+  })
+
   it('rejects unknown events before they reach the actor at all', async () => {
     const rt = runtime()
     await rt.create('lead')
