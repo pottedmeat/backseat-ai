@@ -645,6 +645,17 @@ describe('send', () => {
     }
   })
 
+  it('judges a value by the first union option that takes it, since zod keeps that one and drops what it does not declare', () => {
+    // A later option that declares the field, or keeps any, vouched for one the driver then lost unsaid (ADR-0021).
+    const narrow = z.object({ name: z.string() })
+    const wide = z.object({ name: z.string(), notes: z.string() })
+    const sent = { name: 'n', notes: 'q' }
+    for (const later of [wide, z.looseObject({ name: z.string() }), z.record(z.string(), z.string())]) expect(valueOnly(z.union([narrow, later]), sent)).toBe(false)
+    expect(valueOnly(z.union([z.string().catch('none'), z.number()]), 5)).toBe(false)
+    // The option that keeps the field comes first, so nothing is lost.
+    expect(valueOnly(z.union([wide, narrow]), sent)).toBe(true)
+  })
+
   it('takes a fraction where a whole number is asked as a refused value, though zod calls it a type', () => {
     // The field is there and holds a number, and the message says which kind; the schema would add nothing (ADR-0021).
     const count = z.object({ count: z.number().int() })

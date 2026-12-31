@@ -65,9 +65,12 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
         def.items.every((item, i) => (i < value.length ? hasShape(item, value[i]) : item._zod.optin !== undefined)) &&
         value.slice(def.items.length).every((item) => def.rest && hasShape(def.rest, item))
       )
-    case 'union':
-      // Only an option the value could be: another variant would vouch for a field zod drops from this one.
-      return def.options.some((option) => couldBe(option, value))
+    case 'union': {
+      // Zod keeps the first option that parses. When none does, only an option the value could be: another variant would
+      // vouch for a field zod drops from this one.
+      const taken = def.options.find((option) => z.safeParse(option, value).success)
+      return taken ? hasShape(taken, value) : def.options.some((option) => couldBe(option, value))
+    }
     case 'catch':
       // Zod replaces a value of the wrong type without an issue, so it is looked for here.
       return value === undefined || couldBe(def.innerType, value)
