@@ -43,9 +43,9 @@ export type Summary = {
     events: Array<{
       type: string
       description?: string
-      /** TypeScript type text; present when it differs from what was last shown for this event/target pair on this actor. */
+      /** TypeScript type text; present unless it was already shown for this move and is among those last shown for its event (ADR-0016). */
       schema?: string
-      /** Set when `schema` is omitted because it is the one last shown for this event/target pair; the move then says to call `describe`. */
+      /** Set when `schema` is omitted because the driver was already shown it; the move then says to call `describe`. */
       schemaShown?: true
       /**
        * Set when the move is printed by name alone: this actor was shown it whole, with this same text, on an earlier
@@ -438,7 +438,10 @@ export function createRuntime(options: RuntimeOptions): Runtime {
         target: { id: targetId, description: enabled.target.description ?? '' },
       },
     }
-    presented.push({ type: AGENT_PRESENTED, eventType, targetId: shownUnder(res, enabled), schema: description.event.schema })
+    // A schema another region asks for this event stays on the driver's page beside the one described.
+    const shown = (snap.context as { agent?: AgentTrackingContext }).agent?.shown ?? {}
+    const onPage = offersOf(snap).filter((o) => o.enabled === enabled || shownKeys(res, o.enabled).every((key) => wasShown(shown, key, o.schema)))
+    presented.push({ type: AGENT_PRESENTED, shown: shownBy(res, onPage, enabled) })
     const taught = teach(snap, presented)
     if (taught) description.protocol = taught
     record(res, presented)
@@ -725,7 +728,7 @@ function stateEntries(
       const text = resolveInstructions(metaOf(n)?.instructions, snap.context, opts.full || !seen ? 'first' : 'revisit', `'${n.id}'`)
       if (text === undefined) continue
       texts.push(text)
-      if (!seen && !opts.presented.some((p) => 'targetId' in p && p.eventType === undefined && p.targetId === id)) {
+      if (!seen && !opts.presented.some((p) => 'targetId' in p && p.targetId === id)) {
         opts.presented.push({ type: AGENT_PRESENTED, targetId: id })
       }
     }
@@ -757,7 +760,7 @@ function dataOf(snap: AnyMachineSnapshot, event?: DataEvent): unknown {
  *
  * A move this actor was shown whole in the state it is in now, and whose text has not changed since, is `listed` and
  * printed by name alone (ADR-0016): the full list cost every response in a state ~4K tokens to say again what the first
- * one said. Not while the schema last shown for that move is another state's: the driver would send the shape on its
+ * one said. Not while the schemas last shown for its event are another state's: the driver would send the shape on its
  * page. `full` — `describe` without an event — prints every move whole.
  */
 function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrackingEvent[], waiting: (enabled: EnabledTransition) => boolean, full: boolean): Summary['targets'] {
@@ -767,8 +770,7 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
   const state = atomicNodes(snap).map((node) => stripId(res.machine, node.id)).join(', ')
   const printed: Record<string, string> = {}
   const groups = new Map<string, Summary['targets'][number]>()
-  // Rendered every call so a schema that is a function of context re-shows the moment its text changes.
-  const offered = enabledTransitions(snap).filter((enabled) => !waiting(enabled)).map((enabled) => ({ enabled, schema: renderSchema(contractOf(enabled, snap.context)) }))
+  const offered = offersOf(snap).filter(({ enabled }) => !waiting(enabled))
   for (const { enabled, schema } of offered) {
     const targetId = stripId(res.machine, enabled.target.id)
     let group = groups.get(targetId)
@@ -782,10 +784,10 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
     if (settled?.length) entry.requires = requiresSentence(settled)
     const key = listedKey(state, enabled.type, targetId)
     const digest = createHash('sha256').update(JSON.stringify([group.description, entry.description, entry.requires, schema])).digest('base64url').slice(0, 16)
-    // Parallel regions can offer one event at once, each with its own schema: recorded together, as they were shown.
-    const asked = offered.filter((other) => other.enabled.type === enabled.type).map((other) => other.schema).join('\n')
-    // Both: the event's own entry catches another shape shown since for a move of it that leads elsewhere.
-    const schemaShown = shown[enabled.type] === asked && shown[shownKey(enabled.type, shownUnder(res, enabled))] === asked
+    // Parallel regions can offer one event at once, each with its own schema. One not on the driver's page prints them
+    // all, so that none is named alone after another shape was shown.
+    const eventShown = offered.every((other) => other.enabled.type !== enabled.type || wasShown(shown, enabled.type, other.schema))
+    const schemaShown = eventShown && shownKeys(res, enabled).every((key) => wasShown(shown, key, schema))
     if (!full && listed[key] === digest && schemaShown) {
       entry.listed = true
       group.events.push(entry)
@@ -794,7 +796,7 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
     printed[key] = digest
     if (!schemaShown) {
       entry.schema = schema
-      presented.push({ type: AGENT_PRESENTED, eventType: enabled.type, targetId: shownUnder(res, enabled), schema: asked })
+      presented.push({ type: AGENT_PRESENTED, shown: shownBy(res, offered, enabled) })
     } else {
       entry.schemaShown = true
     }
@@ -804,15 +806,34 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
   return [...groups.values()]
 }
 
+type Offer = { enabled: EnabledTransition; schema: string }
+
+/** Each enabled move with its schema, rendered every call so one that is a function of context re-shows the moment its text changes. */
+function offersOf(snap: AnyMachineSnapshot): Offer[] {
+  return enabledTransitions(snap).map((enabled) => ({ enabled, schema: renderSchema(contractOf(enabled, snap.context)) }))
+}
+
 /**
- * What a move's shown schema is recorded against besides its event (ADR-0016): its destination, or nothing for a move
- * with none, whichever node declares it. Keyed by the atomic state it is listed under, or by the state declaring it, one
- * schema was re-sent, unchanged, by every state that offers the move, and a state could name the move alone after
- * another had shown it differently.
+ * What a move's shown schema is recorded under (ADR-0016): its event, and its event with its destination when it has
+ * one. The event's entry catches another shape shown since for a move of it that leads elsewhere. The node declaring a
+ * move is no part of it: keyed by that, one schema was re-sent, unchanged, by every state that offers the move, and a
+ * state could name the move alone after another had shown it differently.
  */
-function shownUnder(res: Resolved, enabled: EnabledTransition): string {
+function shownKeys(res: Resolved, enabled: EnabledTransition): string[] {
   const target = enabled.transition.target?.[0]
-  return target ? stripId(res.machine, target.id) : ''
+  return target ? [enabled.type, shownKey(enabled.type, stripId(res.machine, target.id))] : [enabled.type]
+}
+
+/** An actor persisted before 0.1.3 holds one schema's text where a list is now. */
+function wasShown(shown: Record<string, string | string[]>, key: string, schema: string): boolean {
+  return [shown[key]].flat().includes(schema)
+}
+
+/** What showing `enabled` records: under each of its keys, the schemas of the `offered` moves sharing that key. */
+function shownBy(res: Resolved, offered: Offer[], enabled: EnabledTransition): Record<string, string[]> {
+  return Object.fromEntries(
+    shownKeys(res, enabled).map((key) => [key, [...new Set(offered.filter((o) => shownKeys(res, o.enabled).includes(key)).map((o) => o.schema))]]),
+  )
 }
 
 /**

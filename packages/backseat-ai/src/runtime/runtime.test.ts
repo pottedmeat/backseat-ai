@@ -414,6 +414,82 @@ describe('discovery and progressive disclosure', () => {
     expect(files(await rt.snapshot('p1')).map((e) => e.listed)).toEqual([true, true])
   })
 
+  describe('one event offered by parallel regions that change', () => {
+    // Recorded as one joined text, the schemas said neither which of them a region asked nor that one was still on the
+    // driver's page once the other region stopped asking (ADR-0016).
+    const note = z.object({ note: z.string() })
+    const why = z.object({ why: z.string() })
+    type File = { schema: z.ZodObject; target?: string }
+    const region = (x: File, y?: File) => {
+      const on = (file?: File) => (file ? { file: file.target ? { target: file.target, meta: { schema: file.schema } } : { meta: { schema: file.schema, effect: () => 'filed' } } } : {})
+      return {
+        initial: 'x',
+        states: {
+          x: { description: 'X.', on: { ...on(x), flip: { target: 'y' } } },
+          y: { description: 'Y.', on: { ...on(y), flip: { target: 'x' } } },
+          end: { description: 'End.' },
+        },
+      }
+    }
+    const start = async (p: ReturnType<typeof region>, q: ReturnType<typeof region>) => {
+      const pair = setup({
+        types: {
+          context: {} as { agent: AgentTrackingContext },
+          events: {} as AgentTrackingEvent | { type: 'file'; note?: string; why?: string } | { type: 'flip' },
+          meta: {} as AgentMeta,
+        },
+      }).createMachine({
+        id: 'pair',
+        description: 'Pair.',
+        type: 'parallel',
+        context: { ...agentTracking.context },
+        on: { ...agentTracking.on },
+        states: { p, q },
+      })
+      const rt = createRuntime({ machines: { pair }, createId: () => 'p1' })
+      const files = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events).filter((e) => e.type === 'file')
+      return { rt, first: files(await rt.create('pair')), flip: async () => files(await rt.send('p1', { type: 'flip' })), look: async () => files(await rt.snapshot('p1')) }
+    }
+
+    it.each([
+      ['the same schema', note],
+      ['another schema', why],
+    ])('does not send a schema again when a region asking %s stops and starts offering the event', async (_, other) => {
+      const { flip } = await start(region({ schema: note }, { schema: note }), region({ schema: other }))
+      const alone = await flip()
+      expect(alone).toHaveLength(1)
+      expect(alone[0]!.schema).toBeUndefined()
+      const both = await flip()
+      expect(both.map((e) => e.listed)).toEqual([true, true])
+    })
+
+    it('prints both when a region starts asking a schema not on the page, since the driver would send the shape it saw last', async () => {
+      const { first, flip, look } = await start(region({ schema: note }, { schema: note }), { ...region({ schema: why }), initial: 'y' })
+      expect(first).toHaveLength(1)
+      expect((await flip()).map((e) => e.schema)).toEqual(['{\n  note: string\n}', '{\n  why: string\n}'])
+      expect((await look()).map((e) => e.listed)).toEqual([true, true])
+    })
+
+    it('still names both moves alone after one of them is described', async () => {
+      const { rt, look } = await start(region({ schema: note }), region({ schema: why }))
+      await rt.describe('p1', 'file')
+      expect((await look()).map((e) => e.listed)).toEqual([true, true])
+    })
+
+    it('prints the schemas when the destinations asking them swap, and again when they swap back', async () => {
+      // Each region asks the same schema throughout; it is where they lead that swaps, so the pair of schemas never changes.
+      const [p, q] = ['#pair.p.end', '#pair.q.end']
+      const { first, flip } = await start(
+        region({ schema: note, target: p }, { schema: note, target: q }),
+        region({ schema: why, target: q }, { schema: why, target: p }),
+      )
+      const schemas = ['{\n  note: string\n}', '{\n  why: string\n}']
+      expect(first.map((e) => e.schema)).toEqual(schemas)
+      expect((await flip()).map((e) => e.schema)).toEqual(schemas)
+      expect((await flip()).map((e) => e.schema)).toEqual(schemas)
+    })
+  })
+
   it('describe with an event returns that move alone, so the schema a driver asked for is not buried under the state', async () => {
     // Drivers sent empty payloads to learn a schema, because describe printed the state's full instructions and data
     // first and the schema last (ADR-0015).
