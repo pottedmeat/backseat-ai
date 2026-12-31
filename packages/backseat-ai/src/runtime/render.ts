@@ -17,6 +17,7 @@
  *   improvement.
  */
 import type { Description, Rejection, Summary } from './runtime.js'
+import { isRecord } from './schema.js'
 
 /** The pre-actor surface as `cli.ts` builds it: what the tool fronts and how to start. */
 export type Usage = {
@@ -94,7 +95,7 @@ export function renderSummary(summary: Summary, opts: RenderOptions = {}): strin
 export function renderRejection(rejection: Rejection, opts: Pick<RenderOptions, 'bin'> = {}): string {
   const blocks: string[] = [`Rejected: ${headline(rejection)}`]
   if (rejection.issues?.length) blocks.push(rejection.issues.map((issue) => `- \`${issue.path}\`: ${issue.message}`).join('\n'))
-  if (rejection.schema && !rejection.contentOnly) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
+  if (rejection.schema && !rejection.valueOnly) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
   blocks.push('The actor has not moved.')
   // The transition is dropped: nothing was taken, so there are no transition instructions to hand over.
   const { transition: _transition, ...arrival } = rejection
@@ -104,7 +105,7 @@ export function renderRejection(rejection: Rejection, opts: Pick<RenderOptions, 
 function headline(rejection: Rejection): string {
   switch (rejection.reason) {
     case 'invalid-payload':
-      return (rejection.contentOnly && rejection.message) || 'the payload does not match the schema.'
+      return (rejection.valueOnly && rejection.message) || 'the payload does not match the schema.'
     case 'unknown-event':
       return `that event is not offered from ${where(rejection)}.`
     case 'not-enabled':
@@ -273,7 +274,6 @@ const describedAs = (heading: string, description?: string) => (description ? `$
 export const fieldLabel = (key: string, value: unknown): string => `- ${key}: ${typeName(value)}`
 const typeName = (value: unknown): string => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value)
 const fieldValue = (value: unknown): string => (typeof value === 'object' && value !== null ? fence('json', JSON.stringify(value, null, 2)) : String(value))
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
  * An object `data` prints as fields, one label and its value each, a blank line between them; the fields are the

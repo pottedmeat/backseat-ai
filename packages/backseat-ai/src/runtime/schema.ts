@@ -30,19 +30,19 @@ export function mergeSchemas(target?: AnyObjectSchema, transition?: AnyObjectSch
 }
 
 /** Zod's own checks on the value of a field that is there and rightly typed. An enum or literal mismatch is not one: its values are its type. */
-const CONTENT_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_multiple_of'])
+const VALUE_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_multiple_of'])
 
 /**
- * Whether an issue is about what a well-shaped payload holds rather than its shape. A refinement can report either, an
- * unknown field included, so one counts as content only when its author says so with `params: { content: true }`. An
+ * Whether an issue is about a value in a well-shaped payload rather than its shape. A refinement can report either, an
+ * unknown field included, so one counts as about a value only when its author says so with `params: { about: 'value' }`. An
  * issue of any other code is taken as shape, which prints the schema (ADR-0021).
  */
-function isContent(issue: z.core.$ZodIssue): boolean {
+function isAboutValue(issue: z.core.$ZodIssue): boolean {
   // A fraction sent for an integer: zod calls it a type, but the field holds a number.
   if (issue.code === 'invalid_type') return issue.expected === 'int'
   // A template literal is a type, as a literal is, and zod's message for a mismatch does not say what was expected.
   if (issue.code === 'invalid_format' && issue.format === 'template_literal') return false
-  return CONTENT_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.content === true)
+  return VALUE_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.about === 'value')
 }
 
 /**
@@ -92,21 +92,21 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
   }
 }
 
-/** Whether a value is what the schema asks for but for what it holds: every issue zod raises is about content, and nothing is dropped unsaid. */
-const couldBe = (schema: z.core.$ZodType, value: unknown): boolean => (z.safeParse(schema, value).error?.issues ?? []).every(isContent) && hasShape(schema, value)
+/** Whether a value is what the schema asks for but for what it holds: every issue zod raises is about a value, and nothing is dropped unsaid. */
+const couldBe = (schema: z.core.$ZodType, value: unknown): boolean => (z.safeParse(schema, value).error?.issues ?? []).every(isAboutValue) && hasShape(schema, value)
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** `contentOnly` is set when the payload has the schema's shape and every issue is about what it holds. */
+/** `valueOnly` is set when the payload has the schema's shape and every issue is about a value in it. */
 export function validatePayload(
   schema: AnyObjectSchema,
   payload: unknown,
-): { ok: true; data: Record<string, unknown> } | { ok: false; issues: PayloadIssue[]; contentOnly: boolean } {
+): { ok: true; data: Record<string, unknown> } | { ok: false; issues: PayloadIssue[]; valueOnly: boolean } {
   const result = schema.safeParse(payload, { reportInput: true })
   if (result.success) return { ok: true, data: result.data as Record<string, unknown> }
   return {
     ok: false,
-    contentOnly: result.error.issues.every(isContent) && hasShape(schema, payload),
+    valueOnly: result.error.issues.every(isAboutValue) && hasShape(schema, payload),
     issues: result.error.issues.map((issue) => ({
       path: issue.path.map(String).join('.'),
       // A literal mismatch (a stale value against a context-derived schema) names what arrived beside what was expected.

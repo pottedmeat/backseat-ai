@@ -146,14 +146,9 @@ describe('arrival', () => {
           { id: 'planning', description: 'Known.', events: [{ type: 'brief.submit', listed: true }, { type: 'brief.skip', listed: true }] },
         ],
       })
-    const text = offering(reads)
-    expect(text).toContain(`:\n\n- ${reads.join(', ')} → briefing\n- brief.submit, brief.skip → planning\n\n---`)
+    expect(offering(reads)).toContain(`:\n\n- ${reads.join(', ')} → briefing\n- brief.submit, brief.skip → planning\n\n---`)
     expect(offering(reads.slice(1))).not.toContain('source.read0,')
     expect(offering([...reads, 'source.open'])).toContain('source.read29, source.open → briefing')
-    // What the list cost before, one move to a line.
-    const perMove = [...reads.map((type) => `- ${type} → briefing`), '- brief.submit → planning', '- brief.skip → planning'].join('\n')
-    const list = lines(text).filter((line) => line.startsWith('- ')).join('\n')
-    expect(list.length).toBeLessThan(perMove.length * 0.6)
   })
 
   it('says so plainly when nothing can be sent, and why when a move is waiting on subagents', () => {
@@ -242,7 +237,7 @@ describe('rejection', () => {
   it('names a refused value and points at describe, without the schema, when the shape was right', () => {
     // The schema tells a driver nothing about a value refused on a payload of the right shape. The first line has to say
     // which refusal it is, or the driver goes looking for a wrong field name (ADR-0021).
-    const text = render(rejection({ targets: [], contentOnly: true, message: 'the payload has the right shape, but a value in it was refused. Call describe plan.submit to see its schema.', issues: [{ path: 'queries', message: 'not reported: "lint"' }], schema: '{\n  queries: string[]\n}' }))
+    const text = render(rejection({ targets: [], valueOnly: true, message: 'the payload has the right shape, but a value in it was refused. Call describe plan.submit to see its schema.', issues: [{ path: 'queries', message: 'not reported: "lint"' }], schema: '{\n  queries: string[]\n}' }))
     expect(lines(text).slice(0, 5)).toEqual(['Rejected: the payload has the right shape, but a value in it was refused. Call describe plan.submit to see its schema.', '', '- `queries`: not reported: "lint"', '', 'The actor has not moved.'])
     expect(text).not.toContain('string[]')
   })

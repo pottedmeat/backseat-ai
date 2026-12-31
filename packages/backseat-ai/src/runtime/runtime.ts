@@ -100,11 +100,11 @@ export type Rejection = Summary & {
   reason: RejectReason
   issues?: PayloadIssue[]
   schema?: string
-  /** `invalid-payload` only: every issue is about what a well-shaped payload holds, so `schema` is pointed at and not printed (ADR-0021). */
-  contentOnly?: true
+  /** `invalid-payload` only: every issue is about a value in a well-shaped payload, so `schema` is pointed at and not printed (ADR-0021). */
+  valueOnly?: true
   /**
    * `refused`: what the implementation that refused the event said to do instead. `pending-children`: what must settle,
-   * then send again. `invalid-payload`, with `contentOnly`: that a value was refused, and how to see the schema.
+   * then send again. `invalid-payload`, with `valueOnly`: that a value was refused, and how to see the schema.
    */
   message?: string
   /** `pending-children` only. */
@@ -295,8 +295,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     const schema = contractOf(enabled, before.context)
     const validated = validatePayload(schema, payload)
     if (!validated.ok) {
-      const content: Partial<Rejection> = validated.contentOnly ? { contentOnly: true, message: `the payload has the right shape, but a value in it was refused. Call describe ${type} to see its schema.` } : {}
-      return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema), ...content })
+      const valueRefused: Partial<Rejection> = validated.valueOnly ? { valueOnly: true, message: `the payload has the right shape, but a value in it was refused. Call describe ${type} to see its schema.` } : {}
+      return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema), ...valueRefused })
     }
 
     const full: { type: string; [key: string]: unknown } = { type, ...validated.data }

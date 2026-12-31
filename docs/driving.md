@@ -319,7 +319,7 @@ The driver never sees the code. It reads the first line, which each reason words
 function headline(rejection: Rejection): string {
   switch (rejection.reason) {
     case 'invalid-payload':
-      return (rejection.contentOnly && rejection.message) || 'the payload does not match the schema.'
+      return (rejection.valueOnly && rejection.message) || 'the payload does not match the schema.'
     case 'unknown-event':
       return `that event is not offered from ${where(rejection)}.`
     case 'not-enabled':
@@ -377,7 +377,7 @@ From `describe`, the second sentence is `<event> is offered once they have.` ins
 
 ```ts packages/backseat-ai/src/runtime/render.ts
 if (rejection.issues?.length) blocks.push(rejection.issues.map((issue) => `- \`${issue.path}\`: ${issue.message}`).join('\n'))
-if (rejection.schema && !rejection.contentOnly) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
+if (rejection.schema && !rejection.valueOnly) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
 ```
 
 The first line says which of the two it is ([ADR-0021](./adr/0021-a-refused-value-does-not-reprint-the-schema.md)). A

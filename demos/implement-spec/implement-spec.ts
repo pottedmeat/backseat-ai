@@ -214,7 +214,7 @@ const oneOf = (ids: string[], what: string) => z.object({ ticket: (ids.length ? 
 /** Every name the context holds must be among those sent, and the refusal says which are not. */
 const namingEvery = (field: string, names: string[], left: string, fix: string) => (payload: Record<string, string[]>, ctx: z.RefinementCtx) => {
   const missing = names.filter((name) => !payload[field]?.includes(name))
-  if (missing.length) ctx.addIssue({ code: 'custom', path: [field], message: `${left}: ${quoted(missing)}. ${fix}`, params: { content: true } })
+  if (missing.length) ctx.addIssue({ code: 'custom', path: [field], message: `${left}: ${quoted(missing)}. ${fix}`, params: { about: 'value' } })
 }
 
 // Step 3's draft PR, in the skill's own words, less the step number the lead is never shown.
@@ -292,7 +292,7 @@ export const implementSpec = createMachine({
                 .min(1),
             })
             .superRefine((payload, ctx) => {
-              for (const message of graphFaults(payload.tickets)) ctx.addIssue({ code: 'custom', path: ['tickets'], message, params: { content: true } })
+              for (const message of graphFaults(payload.tickets)) ctx.addIssue({ code: 'custom', path: ['tickets'], message, params: { about: 'value' } })
             }),
           actions: assign({
             spec: ({ event }) => event.spec,
