@@ -105,7 +105,7 @@ export function renderRejection(rejection: Rejection, opts: Pick<RenderOptions, 
 function headline(rejection: Rejection): string {
   switch (rejection.reason) {
     case 'invalid-payload':
-      return (rejection.valueOnly && rejection.message) || 'the payload does not match the schema.'
+      return rejection.valueOnly ? rejection.message : 'the payload does not match the schema.'
     case 'unknown-event':
       return `that event is not offered from ${where(rejection)}.`
     case 'not-enabled':
@@ -185,7 +185,7 @@ export function renderError(message: string, usage?: Usage): string {
  * names.
  *
  * A move already shown whole in this state, unchanged, is `listed` and goes in one list of names after the moves
- * printed whole, one line per destination, `- event, event → target`, under a line saying where they were shown and how
+ * printed whole, one line per target, `- event, event → target`, under a line saying where they were shown and how
  * to see one again (ADR-0016). A destination whose every move is listed loses its heading and description with them.
  */
 function moves(summary: Summary): string {

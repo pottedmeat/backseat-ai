@@ -8,7 +8,7 @@ import { backseat } from 'backseat-ai'
 // commits, never their contents. So each machine's input is pointers, and its `data` hands them to the one driver
 // that never saw the lead's conversation.
 
-const commit = (what: string) => z.string().min(7, `send at least 7 characters of the sha of ${what}`).describe(what)
+export const commit = (what: string) => z.string().min(7, `send at least 7 characters of the sha of ${what}`).describe(what)
 
 // ---- exploration: the skill's optional step 2 ----------------------------------------------------------------------
 
@@ -147,7 +147,7 @@ export const implementer = builder.createMachine({
               branch: z
                 .string()
                 .min(1)
-                .refine((branch) => branch !== integrationBranch, { message: 'that is the integration branch. Work on your own branch, based on it.', params: { about: 'value' } })
+                .refine((branch) => branch !== integrationBranch, { message: 'that is the integration branch. Work on your own branch, based on it.', params: { refuses: 'value' } })
                 .describe('your own branch in it'),
               base: commit('the integration branch commit your branch is based on'),
             }),

@@ -557,10 +557,10 @@ describe('send', () => {
     const schema = z
       .object({ id: z.string().min(2), kind: z.enum(['a', 'b']).optional(), note: z.string().optional() })
       .superRefine((payload, ctx) => {
-        if (payload.id === 'stale') ctx.addIssue({ code: 'custom', path: ['id'], message: 'stale is closed', params: { about: 'value' } })
+        if (payload.id === 'stale') ctx.addIssue({ code: 'custom', path: ['id'], message: 'stale is closed', params: { refuses: 'value' } })
         if (payload.id === 'plain') ctx.addIssue({ code: 'custom', path: ['id'], message: 'unknown-field: "x"' })
         if (payload.id === 'both') {
-          ctx.addIssue({ code: 'custom', path: ['id'], message: 'closed', params: { about: 'value' } })
+          ctx.addIssue({ code: 'custom', path: ['id'], message: 'closed', params: { refuses: 'value' } })
           ctx.addIssue({ code: 'custom', path: ['note'], message: 'owed' })
         }
       })

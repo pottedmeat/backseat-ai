@@ -34,7 +34,7 @@ const VALUE_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_mult
 
 /**
  * Whether an issue is about a value in a well-shaped payload rather than its shape. A refinement can report either, an
- * unknown field included, so one counts as about a value only when its author says so with `params: { about: 'value' }`. An
+ * unknown field included, so one counts as about a value only when its author says so with `params: { refuses: 'value' }`. An
  * issue of any other code is taken as shape, which prints the schema (ADR-0021).
  */
 function isAboutValue(issue: z.core.$ZodIssue): boolean {
@@ -42,7 +42,7 @@ function isAboutValue(issue: z.core.$ZodIssue): boolean {
   if (issue.code === 'invalid_type') return issue.expected === 'int'
   // A template literal is a type, as a literal is, and zod's message for a mismatch does not say what was expected.
   if (issue.code === 'invalid_format' && issue.format === 'template_literal') return false
-  return VALUE_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.about === 'value')
+  return VALUE_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.refuses === 'value')
 }
 
 /**

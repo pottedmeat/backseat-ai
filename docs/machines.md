@@ -205,14 +205,14 @@ and keeps nothing. Add an `assign` only when something later reads the field
 A refused payload is answered with its schema when its shape is wrong, and without it when only a value was refused
 ([`driving.md`](./driving.md#rejections)). Backseat can't tell which a refinement checks, since one may report an unknown
 or missing field, so it takes it as shape and prints the schema. Mark an issue about a value with
-`params: { about: 'value' }`:
+`params: { refuses: 'value' }`:
 
 ```ts demos/pr-review/pr-review.ts
 ctx.addIssue({
   code: 'custom',
   path: ['checks'],
   message: `not reported: ${missing.map((name) => `"${name}"`).join(', ')}. Report every check named in this run, passed or not.`,
-  params: { about: 'value' },
+  params: { refuses: 'value' },
 })
 ```
 

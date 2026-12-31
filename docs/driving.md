@@ -319,7 +319,7 @@ The driver never sees the code. It reads the first line, which each reason words
 function headline(rejection: Rejection): string {
   switch (rejection.reason) {
     case 'invalid-payload':
-      return (rejection.valueOnly && rejection.message) || 'the payload does not match the schema.'
+      return rejection.valueOnly ? rejection.message : 'the payload does not match the schema.'
     case 'unknown-event':
       return `that event is not offered from ${where(rejection)}.`
     case 'not-enabled':

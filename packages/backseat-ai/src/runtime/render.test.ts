@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fieldLabel, render, renderError, renderSummary } from './render.js'
 import type { Usage } from './render.js'
 import { driveProtocol } from './protocol.js'
-import type { Description, Rejection, Summary } from './runtime.js'
+import type { Description, Rejection, RejectionDetail, RejectReason, Summary } from './runtime.js'
 
 /**
  * What a driver actually reads. `cli.test.ts` asserts the object the trace keeps; this file asserts the text, and the
@@ -134,8 +134,8 @@ describe('arrival', () => {
     expect(refused).toContain('- vet.record → vetted')
   })
 
-  it('groups the named moves by where they lead, one line per destination, so a move gone or new still shows', () => {
-    // One line per move, repeating its destination, was 14% of what a project's drivers read (ADR-0016). Grouping must
+  it('groups the named moves by where they lead, one line per target, so a move gone or new still shows', () => {
+    // One line per move, repeating its target, was 14% of what a project's drivers read (ADR-0016). Grouping must
     // drop only the repeats: every offered move is still named, beside the state it leads to.
     const reads = Array.from({ length: 30 }, (_, i) => `source.read${i}`)
     const offering = (types: string[]) =>
@@ -222,7 +222,7 @@ describe('arrival', () => {
 })
 
 describe('rejection', () => {
-  const rejection = (extra: Partial<Rejection>): Rejection => ({ ...arrival, rejected: true, reason: 'invalid-payload', ...extra })
+  const rejection = (extra: Partial<Summary> & { reason?: RejectReason } & RejectionDetail): Rejection => ({ ...arrival, rejected: true, reason: 'invalid-payload', ...extra })
 
   it('says what went wrong on the first line, which is the whole point of the change', () => {
     // Run 2's only rejection put `"reason": "invalid-payload"` on line 40 of a 1,889-byte document, under the
