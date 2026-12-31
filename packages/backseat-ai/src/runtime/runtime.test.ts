@@ -689,6 +689,23 @@ describe('send', () => {
     for (const note of [caught.nullable(), z.string().nullable().optional(), z.object({ a: z.string() }).nullable().default(null)]) expect(contentOnly(note)).toBe(true)
   })
 
+  it('takes a field whose schema reads the value before checking it as shape, since what it sent was not looked at', () => {
+    // A preprocess can turn a string into an object, and `any` lets one through unread. A field misnamed in it is dropped
+    // unsaid, so the driver must not be told the shape was right (ADR-0021).
+    const contentOnly = (field: z.ZodType, value: unknown) => {
+      const validated = validatePayload(z.object({ id: z.string().min(2), field }), { id: 'x', field: value })
+      return !validated.ok && validated.contentOnly
+    }
+    const item = z.object({ name: z.string(), note: z.string().optional() })
+    const misnamed = { name: 'n', notes: 'n' }
+    expect(contentOnly(z.preprocess((value) => JSON.parse(value as string), item), JSON.stringify(misnamed))).toBe(false)
+    expect(contentOnly(z.preprocess((value) => value, z.string().catch('none')), 5)).toBe(false)
+    for (const piped of [z.any().pipe(item), z.unknown().pipe(item), z.custom(() => true).pipe(item)]) expect(contentOnly(piped, misnamed)).toBe(false)
+    // A transform after the check leaves what was sent to be judged.
+    expect(contentOnly(item.transform((value) => value.name), { name: 'n' })).toBe(true)
+    expect(contentOnly(item.transform((value) => value.name), misnamed)).toBe(false)
+  })
+
   it('rejects unknown events before they reach the actor at all', async () => {
     const rt = runtime()
     await rt.create('lead')

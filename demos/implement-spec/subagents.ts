@@ -8,7 +8,7 @@ import { backseat } from 'backseat-ai'
 // commits, never their contents. So each machine's input is pointers, and its `data` hands them to the one driver
 // that never saw the lead's conversation.
 
-const commit = (what: string) => z.string().min(7).describe(what)
+const commit = (what: string) => z.string().min(7, `send at least 7 characters of the sha of ${what}`).describe(what)
 
 // ---- exploration: the skill's optional step 2 ----------------------------------------------------------------------
 

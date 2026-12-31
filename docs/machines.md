@@ -222,7 +222,8 @@ typed. The message is then all the driver is told, so a marked one has to say wh
 
 The same goes for zod's own length, range, format and multiple checks, which need no mark. Zod's message gives the limit
 or the pattern, and the field's `.describe()` is left out with the schema. Where the limit doesn't explain itself, give
-the check a message: `z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`.
+the check a message: `z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`. A `z.stringFormat` always needs one,
+as its third argument: zod says only `Invalid` and the format's name.
 
 ## `effect`
 
