@@ -45,9 +45,6 @@ function isContent(issue: z.core.$ZodIssue): boolean {
   return CONTENT_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.content === true)
 }
 
-/** What a pipe can start with that does not judge what was sent. */
-const UNREAD = new Set(['transform', 'any', 'unknown', 'custom'])
-
 /**
  * Whether a value has the structure its schema declares, at any depth: no undeclared field, which a plain object schema
  * drops without an issue, and no tuple of the wrong length, which zod reports under the same codes as an array's length
@@ -82,8 +79,8 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
     case 'readonly':
       return value === undefined || (value === null && def.type === 'nullable') || hasShape(def.innerType, value)
     case 'pipe':
-      // `z.preprocess`, or a type that takes anything, says nothing of what was sent, and what comes after may drop some of it unsaid.
-      return !UNREAD.has(def.in._zod.def.type) && hasShape(def.in, value)
+      // A second schema, as `z.preprocess` has, may drop unsaid what the first let through. A `.transform()` is only handed it.
+      return def.out._zod.def.type === 'transform' && hasShape(def.in, value)
     case 'lazy':
       return hasShape(def.getter(), value)
     case 'any':

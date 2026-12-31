@@ -593,7 +593,7 @@ export const implementSpec = createMachine({
           target: 'closing',
           description: 'The code review raised no issues.',
           // Stated, not stored: the commit is the artefact that says the review ran on the integration branch.
-          schema: z.object({ tip: z.string().min(7).describe('the integration branch commit the code review ran on') }),
+          schema: z.object({ tip: z.string().min(7, 'send at least 7 characters of the sha of the integration branch commit the code review ran on').describe('the integration branch commit the code review ran on') }),
         },
       },
     },

@@ -701,6 +701,10 @@ describe('send', () => {
     expect(contentOnly(z.preprocess((value) => JSON.parse(value as string), item), JSON.stringify(misnamed))).toBe(false)
     expect(contentOnly(z.preprocess((value) => value, z.string().catch('none')), 5)).toBe(false)
     for (const piped of [z.any().pipe(item), z.unknown().pipe(item), z.custom(() => true).pipe(item)]) expect(contentOnly(piped, misnamed)).toBe(false)
+    // Nor when what takes anything is wrapped, or when the first schema keeps a field that the second drops.
+    const readers = [z.any().optional(), z.unknown().nullable(), z.lazy(() => z.any()), z.union([z.any(), z.string()]), z.looseObject({}), z.record(z.string(), z.unknown()), z.object({ name: z.string(), notes: z.string() })]
+    for (const reader of readers) expect(contentOnly((reader as z.ZodType<any, any>).pipe(item), misnamed)).toBe(false)
+    expect(contentOnly(z.string().transform((value) => JSON.parse(value)).pipe(item), JSON.stringify(misnamed))).toBe(false)
     // A transform after the check leaves what was sent to be judged.
     expect(contentOnly(item.transform((value) => value.name), { name: 'n' })).toBe(true)
     expect(contentOnly(item.transform((value) => value.name), misnamed)).toBe(false)
