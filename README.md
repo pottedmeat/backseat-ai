@@ -37,7 +37,7 @@ Requires Node 22.18 or newer and pnpm.
 pnpm install
 pnpm build      # tsc -b in packages/backseat-ai
 pnpm typecheck  # tsc -b from the root, across project references, then each demo
-pnpm test       # vitest, against sources — no build needed first
+pnpm test       # tsc -b, then vitest, against sources; the Stately export's test reads the built types
 ```
 
 A demo imports `backseat-ai` as a user would, through its `exports` to `dist`. Under test, vitest aliases
