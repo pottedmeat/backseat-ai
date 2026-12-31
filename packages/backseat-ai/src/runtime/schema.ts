@@ -29,14 +29,33 @@ export function mergeSchemas(target?: AnyObjectSchema, transition?: AnyObjectSch
   return target ?? transition ?? z.object({})
 }
 
+/** Zod's own checks on the value of a field that is there and rightly typed. An enum or literal mismatch is not one: its values are its type. */
+const CONTENT_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_multiple_of'])
+
+/**
+ * Whether an issue is about what a well-shaped payload holds rather than its shape. A refinement can report either, an
+ * unknown field included, so one counts as content only when its author says so with `params: { content: true }`. An
+ * issue of any other code is taken as shape, which prints the schema (ADR-0021).
+ */
+function isContent(issue: z.core.$ZodIssue): boolean {
+  return CONTENT_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.content === true)
+}
+
+/** Whether the payload names a field the schema does not declare and would drop, which zod raises no issue for. */
+function dropsField(schema: AnyObjectSchema, payload: unknown): boolean {
+  return !schema.def.catchall && Object.keys(payload ?? {}).some((key) => !Object.hasOwn(schema.shape, key))
+}
+
+/** `contentOnly` is set when the payload has the schema's shape and every issue is about what it holds. */
 export function validatePayload(
   schema: AnyObjectSchema,
   payload: unknown,
-): { ok: true; data: Record<string, unknown> } | { ok: false; issues: PayloadIssue[] } {
+): { ok: true; data: Record<string, unknown> } | { ok: false; issues: PayloadIssue[]; contentOnly: boolean } {
   const result = schema.safeParse(payload, { reportInput: true })
   if (result.success) return { ok: true, data: result.data as Record<string, unknown> }
   return {
     ok: false,
+    contentOnly: result.error.issues.every(isContent) && !dropsField(schema, payload),
     issues: result.error.issues.map((issue) => ({
       path: issue.path.map(String).join('.'),
       // A literal mismatch (a stale value against a context-derived schema) names what arrived beside what was expected.

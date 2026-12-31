@@ -94,7 +94,7 @@ export function renderSummary(summary: Summary, opts: RenderOptions = {}): strin
 export function renderRejection(rejection: Rejection, opts: Pick<RenderOptions, 'bin'> = {}): string {
   const blocks: string[] = [`Rejected: ${headline(rejection)}`]
   if (rejection.issues?.length) blocks.push(rejection.issues.map((issue) => `- \`${issue.path}\`: ${issue.message}`).join('\n'))
-  if (rejection.schema) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
+  if (rejection.schema && !rejection.contentOnly) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
   blocks.push('The actor has not moved.')
   // The transition is dropped: nothing was taken, so there are no transition instructions to hand over.
   const { transition: _transition, ...arrival } = rejection
@@ -104,7 +104,7 @@ export function renderRejection(rejection: Rejection, opts: Pick<RenderOptions, 
 function headline(rejection: Rejection): string {
   switch (rejection.reason) {
     case 'invalid-payload':
-      return 'the payload does not match the schema.'
+      return (rejection.contentOnly && rejection.message) || 'the payload does not match the schema.'
     case 'unknown-event':
       return `that event is not offered from ${where(rejection)}.`
     case 'not-enabled':
@@ -184,14 +184,17 @@ export function renderError(message: string, usage?: Usage): string {
  * names.
  *
  * A move already shown whole in this state, unchanged, is `listed` and goes in one list of names after the moves
- * printed whole, `- event → target`, under a line saying where it was shown and how to see it again (ADR-0016). A
- * destination whose every move is listed loses its heading and description with them.
+ * printed whole, one line per destination, `- event, event → target`, under a line saying where they were shown and how
+ * to see one again (ADR-0016). A destination whose every move is listed loses its heading and description with them.
  */
 function moves(summary: Summary): string {
   // Not "Nothing": a move held back for running children is coming, and the refusal that sent the driver here says to
   // send it again (ADR-0008). Which move stays unsaid; only that the wait is the reason.
   if (!summary.targets.length) return summary.awaiting ? 'No move is offered until your subagents finish their workflows.' : 'No move is offered from here right now.'
-  const named = summary.targets.flatMap((group) => group.events.filter((event) => event.listed).map((event) => `- ${event.type} → ${group.id}`))
+  const named = summary.targets
+    .map((group) => ({ id: group.id, types: group.events.filter((event) => event.listed).map((event) => event.type) }))
+    .filter((group) => group.types.length)
+    .map((group) => `- ${group.types.join(', ')} → ${group.id}`)
   const whole = summary.targets
     .map((group) => ({ ...group, events: group.events.filter((event) => !event.listed) }))
     .filter((group) => group.events.length)

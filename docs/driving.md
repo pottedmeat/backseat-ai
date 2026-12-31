@@ -217,6 +217,8 @@ in a state is printed by name on later responses in that state, for as long as i
 ([ADR-0016](./adr/0016-a-move-shown-whole-is-then-named.md)). The text is the destination's description, the move's
 description, its `Requires:` line and its schema. A move whose event was last shown asking something else,
 wherever that led, is printed whole again too. A destination whose every move is named loses its heading.
+Named moves that lead to one state share a line: `- finding.submit, finding.empty → complete`. Run 1 predates that, so
+its recorded calls name each on a line of its own.
 "In that state" lasts the actor's life, so a state entered again later also names its moves.
 
 A move whose text did change is printed whole again. A worker's `search.results` schema is the query it's on, so every
@@ -317,7 +319,7 @@ The driver never sees the code. It reads the first line, which each reason words
 function headline(rejection: Rejection): string {
   switch (rejection.reason) {
     case 'invalid-payload':
-      return 'the payload does not match the schema.'
+      return (rejection.contentOnly && rejection.message) || 'the payload does not match the schema.'
     case 'unknown-event':
       return `that event is not offered from ${where(rejection)}.`
     case 'not-enabled':
@@ -371,12 +373,23 @@ if (pending.length) return reject('pending-children', { pending, message: `${sti
 
 From `describe`, the second sentence is `<event> is offered once they have.` instead.
 
-**`invalid-payload`** lists each issue by its path, then prints the whole contract:
+**`invalid-payload`** lists each issue by its path, then, when the payload's shape is wrong, prints the whole contract:
 
 ```ts packages/backseat-ai/src/runtime/render.ts
 if (rejection.issues?.length) blocks.push(rejection.issues.map((issue) => `- \`${issue.path}\`: ${issue.message}`).join('\n'))
-if (rejection.schema) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
+if (rejection.schema && !rejection.contentOnly) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
 ```
+
+The first line says which of the two it is ([ADR-0021](./adr/0021-a-refused-value-does-not-reprint-the-schema.md)). A
+field that is missing, unknown or wrongly typed reads `the payload does not match the schema.` and the schema follows.
+When every issue is about a value in a payload of the right shape, the schema is left out and the line says where it is:
+
+```ts packages/backseat-ai/src/runtime/runtime.ts
+`the payload has the right shape, but a value in it was refused. Call describe ${type} to see its schema.`
+```
+
+A length, range, format or multiple that zod checks itself is about a value. A refinement is taken to be about the shape
+unless its author marks it ([`machines.md`](./machines.md#a-refinement-says-when-it-is-about-a-value)).
 
 **`refused`** and **`action-failed`** carry the thrown message, so a `RejectedEvent` should say what to do instead.
 After `action-failed` the same event can be sent again. One refused for a reused id is refused again until that

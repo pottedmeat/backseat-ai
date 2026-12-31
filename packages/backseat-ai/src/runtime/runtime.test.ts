@@ -2,6 +2,8 @@ import { assign, fromPromise, setup, spawnChild } from 'xstate'
 import { z } from 'zod'
 import { describe, expect, it } from 'vitest'
 import { agentTracking, checkInstructionData, createRuntime, dataNames, driveProtocol, memoryStore, renderSchema, validateMachine } from './index.js'
+import { render } from './render.js'
+import { validatePayload } from './schema.js'
 import type { AgentMeta, AgentTrackingContext, AgentTrackingEvent, Description, Rejection, Summary, Visit } from './index.js'
 
 // A miniature of the deep-research shape: a lead that briefs, plans, spawns one worker per item off a queue,
@@ -541,6 +543,59 @@ describe('send', () => {
     expect(rejected.issues).toEqual([{ path: 'question', message: expect.stringContaining('>=3') }])
     expect(rejected.schema).toBe(renderSchema(planSchema))
     expect(rejected.state[0]?.id).toBe('briefing')
+  })
+
+  it('says whether a refused payload had the wrong shape or a refused value, and keeps the schema on the record either way', async () => {
+    // The driver needs the schema to fix a shape and not to fix a value (ADR-0021). Anything not known to be about a
+    // value counts as shape: a schema printed needlessly costs characters, one withheld leaves the driver guessing.
+    const schema = z
+      .object({ id: z.string().min(2), kind: z.enum(['a', 'b']).optional(), note: z.string().optional() })
+      .superRefine((payload, ctx) => {
+        if (payload.id === 'stale') ctx.addIssue({ code: 'custom', path: ['id'], message: 'stale is closed', params: { content: true } })
+        if (payload.id === 'plain') ctx.addIssue({ code: 'custom', path: ['id'], message: 'unknown-field: "x"' })
+        if (payload.id === 'both') {
+          ctx.addIssue({ code: 'custom', path: ['id'], message: 'closed', params: { content: true } })
+          ctx.addIssue({ code: 'custom', path: ['note'], message: 'owed' })
+        }
+      })
+    const machine = setup({ types: { context: {} as { agent: AgentTrackingContext }, events: {} as AgentTrackingEvent | { type: 'record' }, meta: {} as AgentMeta } }).createMachine({
+      id: 'm',
+      description: 'M.',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      initial: 'a',
+      states: { a: { description: 'A.', on: { record: { target: 'b', meta: { schema } } } }, b: { type: 'final', description: 'B.' } },
+    })
+    const rt = createRuntime({ machines: { m: machine }, createId: () => 'm1' })
+    await rt.create('m')
+    const refuse = async (payload: Record<string, unknown>) => {
+      const rejected = asRejection(await rt.send('m1', { type: 'record', ...payload }))
+      expect(rejected.reason).toBe('invalid-payload')
+      expect(rejected.schema).toBe(renderSchema(schema))
+      return { contentOnly: rejected.contentOnly, printed: render(rejected).includes('The schema for this event:') }
+    }
+    const content = { contentOnly: true, printed: false }
+    const shape = { contentOnly: undefined, printed: true }
+    // A length zod checks itself, and a refinement whose author marked it.
+    expect(await refuse({ id: 'x' })).toEqual(content)
+    expect(await refuse({ id: 'stale' })).toEqual(content)
+    // Missing, wrongly typed, outside an enum.
+    expect(await refuse({})).toEqual(shape)
+    expect(await refuse({ id: 3 })).toEqual(shape)
+    expect(await refuse({ id: 'ok', kind: 'c' })).toEqual(shape)
+    // A refinement that does not say may be reporting an unknown field; one such issue is enough.
+    expect(await refuse({ id: 'plain' })).toEqual(shape)
+    expect(await refuse({ id: 'both' })).toEqual(shape)
+    // A misnamed field zod drops without an issue is still a wrong shape.
+    expect(await refuse({ id: 'stale', notes: 'n' })).toEqual(shape)
+    expect(asRejection(await rt.send('m1', { type: 'record', id: 'stale' })).message).toBe('the payload has the right shape, but a value in it was refused. Call describe record to see its schema.')
+  })
+
+  it('takes an unknown key a strict schema refuses as shape, and one a loose schema keeps as no fault', () => {
+    const strict = validatePayload(z.strictObject({ id: z.string().min(2) }), { id: 'x', extra: 1 })
+    expect(strict).toMatchObject({ ok: false, contentOnly: false })
+    const loose = validatePayload(z.looseObject({ id: z.string().min(2) }), { id: 'x', extra: 1 })
+    expect(loose).toMatchObject({ ok: false, contentOnly: true })
   })
 
   it('rejects unknown events before they reach the actor at all', async () => {

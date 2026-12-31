@@ -200,11 +200,31 @@ work that depends on it: a plan before the edits, or the gaps before another rou
 and keeps nothing. Add an `assign` only when something later reads the field
 ([`style.md`](./style.md#store-nothing-unread)).
 
+### A refinement says when it is about a value
+
+A refused payload is answered with its schema when its shape is wrong, and without it when only a value was refused
+([`driving.md`](./driving.md#rejections)). Backseat can't tell which a refinement checks, since one may report an unknown
+or missing field, so it takes it as shape and prints the schema. Mark an issue about a value with
+`params: { content: true }`:
+
+```ts demos/pr-review/pr-review.ts
+ctx.addIssue({
+  code: 'custom',
+  path: ['checks'],
+  message: `not reported: ${missing.map((name) => `"${name}"`).join(', ')}. Report every check named in this run, passed or not.`,
+  params: { content: true },
+})
+```
+
+`.refine` takes the same `params` beside its `message`. The schema is left out only when every issue is about a value, so
+one unmarked issue brings it back. Leave a check unmarked when it reports a field that is missing, unknown or wrongly
+typed. The message is then all the driver is told, so a marked one has to say what to send instead.
+
 ## `effect`
 
 The tool call the transition exists to make: a read or a write the machine owns, made through a transition instead of
 beside the machine. The refusals the agent already gets then cover it. A call in the wrong state is `not-enabled`, a
-call with a bad payload is `invalid-payload` with the schema shown, and the trace is the call log
+call with a misshapen payload is `invalid-payload` with the schema shown, and the trace is the call log
 ([ADR-0011](./adr/0011-a-transition-may-run-the-tool-it-guards.md)).
 
 ```ts packages/backseat-ai/src/compiler/machine.ts

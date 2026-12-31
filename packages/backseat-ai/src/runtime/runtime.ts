@@ -100,7 +100,12 @@ export type Rejection = Summary & {
   reason: RejectReason
   issues?: PayloadIssue[]
   schema?: string
-  /** `refused`: what the implementation that refused the event said to do instead. `pending-children`: what must settle, then send again. */
+  /** `invalid-payload` only: every issue is about what a well-shaped payload holds, so `schema` is pointed at and not printed (ADR-0021). */
+  contentOnly?: true
+  /**
+   * `refused`: what the implementation that refused the event said to do instead. `pending-children`: what must settle,
+   * then send again. `invalid-payload`, with `contentOnly`: that a value was refused, and how to see the schema.
+   */
   message?: string
   /** `pending-children` only. */
   pending?: Pending[]
@@ -289,7 +294,10 @@ export function createRuntime(options: RuntimeOptions): Runtime {
 
     const schema = contractOf(enabled, before.context)
     const validated = validatePayload(schema, payload)
-    if (!validated.ok) return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema) })
+    if (!validated.ok) {
+      const content: Partial<Rejection> = validated.contentOnly ? { contentOnly: true, message: `the payload has the right shape, but a value in it was refused. Call describe ${type} to see its schema.` } : {}
+      return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema), ...content })
+    }
 
     const full: { type: string; [key: string]: unknown } = { type, ...validated.data }
     if (selectTransitions(before, full).length === 0) return reject('transition-not-taken')
