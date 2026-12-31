@@ -41,10 +41,50 @@ function isContent(issue: z.core.$ZodIssue): boolean {
   return CONTENT_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.content === true)
 }
 
-/** Whether the payload names a field the schema does not declare and would drop, which zod raises no issue for. */
-function dropsField(schema: AnyObjectSchema, payload: unknown): boolean {
-  return !schema.def.catchall && Object.keys(payload ?? {}).some((key) => !Object.hasOwn(schema.shape, key))
+/**
+ * Whether a value has the structure its schema declares, at any depth: no undeclared field, which a plain object schema
+ * drops without an issue, and no tuple of the wrong length, which zod reports under the same codes as an array's length
+ * check. An object or array under a schema type not named here can't be judged, so it counts as misshapen.
+ */
+function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
+  const { def } = (schema as z.core.$ZodTypes)._zod
+  switch (def.type) {
+    case 'object':
+      return isRecord(value) && Object.entries(value).every(([key, held]) => (Object.hasOwn(def.shape, key) ? hasShape(def.shape[key]!, held) : def.catchall !== undefined))
+    case 'record':
+      return isRecord(value) && Object.values(value).every((held) => hasShape(def.valueType, held))
+    case 'array':
+      return Array.isArray(value) && value.every((item) => hasShape(def.element, item))
+    case 'tuple':
+      return (
+        Array.isArray(value) &&
+        def.items.every((item, i) => (i < value.length ? hasShape(item, value[i]) : item._zod.optin === 'optional')) &&
+        value.slice(def.items.length).every((item) => def.rest && hasShape(def.rest, item))
+      )
+    case 'union':
+      return def.options.some((option) => hasShape(option, value))
+    case 'optional':
+    case 'nullable':
+    case 'nonoptional':
+    case 'default':
+    case 'prefault':
+    case 'catch':
+    case 'readonly':
+      return value === undefined || value === null || hasShape(def.innerType, value)
+    case 'pipe':
+      return hasShape(def.in, value)
+    case 'lazy':
+      return hasShape(def.getter(), value)
+    case 'any':
+    case 'unknown':
+    case 'custom':
+      return true
+    default:
+      return typeof value !== 'object' || value === null
+  }
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** `contentOnly` is set when the payload has the schema's shape and every issue is about what it holds. */
 export function validatePayload(
@@ -55,7 +95,7 @@ export function validatePayload(
   if (result.success) return { ok: true, data: result.data as Record<string, unknown> }
   return {
     ok: false,
-    contentOnly: result.error.issues.every(isContent) && !dropsField(schema, payload),
+    contentOnly: result.error.issues.every(isContent) && hasShape(schema, payload),
     issues: result.error.issues.map((issue) => ({
       path: issue.path.map(String).join('.'),
       // A literal mismatch (a stale value against a context-derived schema) names what arrived beside what was expected.

@@ -381,8 +381,8 @@ if (rejection.schema && !rejection.contentOnly) blocks.push('The schema for this
 ```
 
 The first line says which of the two it is ([ADR-0021](./adr/0021-a-refused-value-does-not-reprint-the-schema.md)). A
-field that is missing, unknown or wrongly typed reads `the payload does not match the schema.` and the schema follows.
-When every issue is about a value in a payload of the right shape, the schema is left out and the line says where it is:
+field, at any depth, that is missing, unknown or wrongly typed reads `the payload does not match the schema.` and the
+schema follows. When every issue is about a value in a payload of the right shape, the schema is left out and the line says where it is:
 
 ```ts packages/backseat-ai/src/runtime/runtime.ts
 `the payload has the right shape, but a value in it was refused. Call describe ${type} to see its schema.`

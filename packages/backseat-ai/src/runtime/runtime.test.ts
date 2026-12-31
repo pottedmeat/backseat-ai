@@ -598,6 +598,36 @@ describe('send', () => {
     expect(loose).toMatchObject({ ok: false, contentOnly: true })
   })
 
+  it('takes a misnamed field or a wrong tuple length as shape at any depth, though zod says nothing or calls it a length', () => {
+    // Told the shape was right, a driver would not look for the field it misnamed (ADR-0021).
+    const contentOnly = (field: z.ZodType, value: unknown) => {
+      const validated = validatePayload(z.object({ id: z.string().min(2), field }), { id: 'x', field: value })
+      return !validated.ok && validated.contentOnly
+    }
+    const item = z.object({ name: z.string(), note: z.string().optional() })
+    const right = { name: 'n', note: 'n' }
+    const misnamed = { name: 'n', notes: 'n' }
+    const holders: Array<(value: unknown) => [z.ZodType, unknown]> = [
+      (value) => [item, value],
+      (value) => [item.nullable().optional(), value],
+      (value) => [z.array(item), [right, value]],
+      (value) => [z.record(z.string(), item), { key: value }],
+      (value) => [z.union([item, z.string()]), value],
+      (value) => [z.lazy(() => item), value],
+      (value) => [z.tuple([z.string(), item]), ['s', value]],
+    ]
+    for (const wrap of holders) {
+      expect(contentOnly(...wrap(right))).toBe(true)
+      expect(contentOnly(...wrap(misnamed))).toBe(false)
+    }
+    const pair = z.tuple([z.string(), z.number()])
+    expect(contentOnly(pair, ['s'])).toBe(false)
+    expect(contentOnly(pair, ['s', 1, 2])).toBe(false)
+    expect(contentOnly(pair, ['s', 1])).toBe(true)
+    // An array's own length check is about a value.
+    expect(contentOnly(z.array(z.string()).min(2), ['s'])).toBe(true)
+  })
+
   it('rejects unknown events before they reach the actor at all', async () => {
     const rt = runtime()
     await rt.create('lead')
