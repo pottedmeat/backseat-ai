@@ -8,16 +8,17 @@ import type { SettledSite, Site } from './sites.js'
 /** Context slice the tracking hook maintains. Lives in machine context so it persists and is shared by every agent driving the actor. */
 export type AgentTrackingContext = {
   /**
-   * `"<eventType>-><targetId>"` pair to the rendered schema text last shown for it; re-shown when the text changes. The
-   * target is the move's destination, or for a targetless move the node that declares it (ADR-0016).
+   * The rendered schemas last shown together, under `"<eventType>"` for the event wherever it led, and under
+   * `"<eventType>-><targetId>"` for a move with a destination. More than one when parallel regions offer the event at
+   * once. A schema is re-shown unless every key of its move holds it (ADR-0016). A string was written before 0.1.3.
    */
-  shown: Record<string, string>
+  shown: Record<string, string | string[]>
   /** State ids whose instructions have been presented at least once. */
   visited: string[]
   /**
    * `"<state> <eventType>-><targetId>"` to a digest of the move's rendered text, for each move printed whole while the
    * actor was in `<state>` (its active atomic state ids, comma-joined). A later response there prints that move by name
-   * alone until its text changes, or its schema was last shown differently from another state (ADR-0016).
+   * alone until its text changes, or its event was last shown asking something else (ADR-0016).
    */
   listed: Record<string, string>
   /** Whether this actor's driver has been given the drive protocol. Delivered once, on the first response it receives. */
@@ -25,12 +26,13 @@ export type AgentTrackingContext = {
 }
 
 /**
- * The reserved tracking event. With `eventType` it records the rendered `schema` text shown for the pair; with
- * `targetId` alone it records a visit to that state; with `protocol` it records that the drive protocol was delivered;
+ * The reserved tracking event. With `shown` it records the schemas shown, keyed as `shown` in the context; with
+ * `targetId` it records a visit to that state; with `protocol` it records that the drive protocol was delivered;
  * with `listed` it records the moves printed whole on this response, keyed and digested as `listed` in the context.
  */
 export type AgentTrackingEvent =
-  | { type: 'agent.presented'; targetId: string; eventType?: string; schema?: string }
+  | { type: 'agent.presented'; targetId: string }
+  | { type: 'agent.presented'; shown: Record<string, string[]> }
   | { type: 'agent.presented'; protocol: true }
   | { type: 'agent.presented'; listed: Record<string, string> }
 
@@ -110,9 +112,8 @@ const recordPresented = assign({
   agent: ({ context, event }: { context: { agent: AgentTrackingContext }; event: AgentTrackingEvent }) => {
     if ('protocol' in event) return { ...context.agent, taught: true }
     if ('listed' in event) return { ...context.agent, listed: { ...context.agent.listed, ...event.listed } }
-    return event.eventType === undefined
-      ? { ...context.agent, visited: append(context.agent.visited, event.targetId) }
-      : { ...context.agent, shown: { ...context.agent.shown, [shownKey(event.eventType, event.targetId)]: event.schema ?? '' } }
+    if ('shown' in event) return { ...context.agent, shown: { ...context.agent.shown, ...event.shown } }
+    return { ...context.agent, visited: append(context.agent.visited, event.targetId) }
   },
 }) as ActionFunction<any, any, any, any, never, never, never, never, never>
 

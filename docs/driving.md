@@ -215,8 +215,8 @@ Offered — each shown in full on an earlier response in this state; call descri
 **A move shown whole is then named alone.** That's the second half of `005`. A move printed whole while the actor was
 in a state is printed by name on later responses in that state, for as long as its text doesn't change
 ([ADR-0016](./adr/0016-a-move-shown-whole-is-then-named.md)). The text is the destination's description, the move's
-description, its `Requires:` line and its schema. A move whose schema was last shown differently from another state is
-printed whole again too. A destination whose every move is named loses its heading.
+description, its `Requires:` line and its schema. A move whose event was last shown asking something else,
+wherever that led, is printed whole again too. A destination whose every move is named loses its heading.
 "In that state" lasts the actor's life, so a state entered again later also names its moves.
 
 A move whose text did change is printed whole again. A worker's `search.results` schema is the query it's on, so every
@@ -235,7 +235,8 @@ Also offered — each shown in full on an earlier response in this state; call d
 ```
 
 **A schema already shown is left out.** A move printed whole, because it's new to this state, still drops its schema
-when this actor was already shown that exact schema for that move somewhere else. A line takes its place, so it doesn't
+when this actor was already shown that exact schema for the same event and destination, and has been shown no other for
+that event since. A move with no destination goes by its event alone. A line takes its place, so it doesn't
 read as a move with no payload:
 
 ```ts packages/backseat-ai/src/runtime/render.ts

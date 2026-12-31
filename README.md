@@ -37,13 +37,13 @@ Requires Node 22.18 or newer and pnpm.
 pnpm install
 pnpm build      # tsc -b in packages/backseat-ai
 pnpm typecheck  # tsc -b from the root, across project references, then each demo
-pnpm test       # vitest, against sources — no build needed first
+pnpm test       # tsc -b, then vitest, against sources; the Stately export's test reads the built types
 ```
 
 A demo imports `backseat-ai` as a user would, through its `exports` to `dist`. Under test, vitest aliases
 `backseat-ai`, `backseat-ai/cli` and `backseat-ai/testing` onto their `src`, so a test runs against source rather than
-the last `dist`. Building is only needed to run the
-tools themselves — which the demos do: `pnpm build`, then `node cli.ts --drive` from `demos/one-value`.
+the last `dist`. `pnpm test` builds the types it needs itself, so `pnpm build` is only needed to run the
+tools — which the demos do: `pnpm build`, then `node cli.ts --drive` from `demos/one-value`.
 
 `docs.test.ts` checks every code fence in `docs/`: each names the file it quotes after its language, and must appear
 there word for word.

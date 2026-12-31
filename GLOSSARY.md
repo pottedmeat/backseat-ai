@@ -58,7 +58,7 @@ The state node an enabled transition enters, as named by the machine author. The
 _Avoid_: Destination, next state, node
 
 **Offered**:
-What the agent is shown from a state: its enabled transitions, grouped by target, each with the event and schema needed to take it. After an actor's first response in a state, a move already shown there whole is named alone until its text changes or its schema was last shown differently from another state (ADR-0016). A definition shows every transition a state can offer, with the condition under which it is; only the runtime knows which are offered at a given moment.
+What the agent is shown from a state: its enabled transitions, grouped by target, each with the event and schema needed to take it. After an actor's first response in a state, a move already shown there whole is named alone until its text changes or its event was last shown asking something else (ADR-0016). A definition shows every transition a state can offer, with the condition under which it is; only the runtime knows which are offered at a given moment.
 _Avoid_: Available, options, the tool's list
 
 **Blocked transition**:

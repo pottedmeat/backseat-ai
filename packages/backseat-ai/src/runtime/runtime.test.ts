@@ -310,6 +310,186 @@ describe('discovery and progressive disclosure', () => {
     expect(inC.schema).toBe('{\n  q: string\n  scope: "mine"\n}')
   })
 
+  it('shows a move with no destination that several states declare alike once per actor, and again after another state asked it differently', async () => {
+    // `file` is declared by each state, as a move offered in some states and not others has to be. Keyed by the state
+    // declaring it, its schema was re-sent, unchanged, by every one: 48 KB of one event's schema in one run (ADR-0016).
+    // The same key named it alone in `a` after `c` had shown another shape, and the driver sends the shape it saw last.
+    const file = (schema: z.ZodObject) => ({ description: 'File a note.', meta: { schema, effect: () => 'filed' } })
+    const note = z.object({ note: z.string() })
+    const filer = setup({
+      types: {
+        context: {} as { agent: AgentTrackingContext },
+        events: {} as AgentTrackingEvent | { type: 'file'; note: string; why?: string } | { type: 'next' },
+        meta: {} as AgentMeta,
+      },
+    }).createMachine({
+      id: 'filer',
+      description: 'Filer.',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      initial: 'a',
+      states: {
+        a: { description: 'A.', on: { file: file(note), next: { target: 'b' } } },
+        b: { description: 'B.', on: { file: file(note), next: { target: 'c' } } },
+        c: { description: 'C.', on: { file: file(note.extend({ why: z.string() })), next: { target: 'a' } } },
+      },
+    })
+    const rt = createRuntime({ machines: { filer }, createId: () => 'f1' })
+    const move = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events).find((e) => e.type === 'file')!
+    const next = async () => move(await rt.send('f1', { type: 'next' }))
+
+    expect(move(await rt.create('filer')).schema).toBe('{\n  note: string\n}')
+
+    const inB = await next()
+    expect(inB.schema).toBeUndefined()
+    expect(inB.schemaShown).toBe(true)
+
+    expect((await next()).schema).toContain('why: string')
+
+    const backInA = await next()
+    expect(backInA.listed).toBeUndefined()
+    expect(backInA.schema).toBe('{\n  note: string\n}')
+    // And once this state's shape is the one last shown, the move is named alone again.
+    expect(move(await rt.snapshot('f1')).listed).toBe(true)
+  })
+
+  it('prints a move whole again when its event was last shown with another schema and another destination', async () => {
+    // In `a`, `file` stays put; in `b` it leads back to `a` and asks something else. A driver back in `a` holds `b`'s
+    // schema last, and shown the move by name alone it sends that shape. Recorded per destination, the two never met.
+    const filer = setup({
+      types: {
+        context: {} as { agent: AgentTrackingContext },
+        events: {} as AgentTrackingEvent | { type: 'file'; note?: string; why?: string } | { type: 'next' },
+        meta: {} as AgentMeta,
+      },
+    }).createMachine({
+      id: 'filer',
+      description: 'Filer.',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      initial: 'a',
+      states: {
+        a: { description: 'A.', on: { file: { meta: { schema: z.object({ note: z.string() }), effect: () => 'filed' } }, next: { target: 'b' } } },
+        b: { description: 'B.', on: { file: { target: 'a', meta: { schema: z.object({ why: z.string() }) } }, next: { target: 'a' } } },
+      },
+    })
+    const rt = createRuntime({ machines: { filer }, createId: () => 'f1' })
+    const file = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events).find((e) => e.type === 'file')!
+
+    expect(file(await rt.create('filer')).schema).toContain('note')
+    const inB = await rt.send('f1', { type: 'next' })
+    expect(file(inB).schema).toContain('why')
+    // `next` asks the same nothing in both states, but its move to `a` is new here, so it says so rather than being withheld.
+    expect((inB as Summary).targets.flatMap((t) => t.events).find((e) => e.type === 'next')!.schema).toBe('{}')
+
+    const back = file(await rt.send('f1', { type: 'next' }))
+    expect(back.listed).toBeUndefined()
+    expect(back.schema).toContain('note')
+  })
+
+  it('names moves of one event alone once each has been shown, when two parallel regions ask it differently', async () => {
+    // Both are on the driver's page at once, so neither has replaced the other. Recorded one over the other, each
+    // response printed one of them whole again, in turn, for as long as the actor stayed there (ADR-0016).
+    const file = (schema: z.ZodObject) => ({ meta: { schema, effect: () => 'filed' } })
+    const region = (schema: z.ZodObject) => ({ initial: 'x', states: { x: { description: 'X.', on: { file: file(schema) } } } })
+    const pair = setup({
+      types: {
+        context: {} as { agent: AgentTrackingContext },
+        events: {} as AgentTrackingEvent | { type: 'file'; note?: string; why?: string },
+        meta: {} as AgentMeta,
+      },
+    }).createMachine({
+      id: 'pair',
+      description: 'Pair.',
+      type: 'parallel',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      states: { p: region(z.object({ note: z.string() })), q: region(z.object({ why: z.string() })) },
+    })
+    const rt = createRuntime({ machines: { pair }, createId: () => 'p1' })
+    const files = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events)
+
+    expect(files(await rt.create('pair')).map((e) => e.schema)).toEqual(['{\n  note: string\n}', '{\n  why: string\n}'])
+    expect(files(await rt.snapshot('p1')).map((e) => e.listed)).toEqual([true, true])
+    expect(files(await rt.snapshot('p1')).map((e) => e.listed)).toEqual([true, true])
+  })
+
+  describe('one event offered by parallel regions that change', () => {
+    // Recorded as one joined text, the schemas said neither which of them a region asked nor that one was still on the
+    // driver's page once the other region stopped asking (ADR-0016).
+    const note = z.object({ note: z.string() })
+    const why = z.object({ why: z.string() })
+    type File = { schema: z.ZodObject; target?: string }
+    const region = (x: File, y?: File) => {
+      const on = (file?: File) => (file ? { file: file.target ? { target: file.target, meta: { schema: file.schema } } : { meta: { schema: file.schema, effect: () => 'filed' } } } : {})
+      return {
+        initial: 'x',
+        states: {
+          x: { description: 'X.', on: { ...on(x), flip: { target: 'y' } } },
+          y: { description: 'Y.', on: { ...on(y), flip: { target: 'x' } } },
+          end: { description: 'End.' },
+        },
+      }
+    }
+    const start = async (p: ReturnType<typeof region>, q: ReturnType<typeof region>) => {
+      const pair = setup({
+        types: {
+          context: {} as { agent: AgentTrackingContext },
+          events: {} as AgentTrackingEvent | { type: 'file'; note?: string; why?: string } | { type: 'flip' },
+          meta: {} as AgentMeta,
+        },
+      }).createMachine({
+        id: 'pair',
+        description: 'Pair.',
+        type: 'parallel',
+        context: { ...agentTracking.context },
+        on: { ...agentTracking.on },
+        states: { p, q },
+      })
+      const rt = createRuntime({ machines: { pair }, createId: () => 'p1' })
+      const files = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events).filter((e) => e.type === 'file')
+      return { rt, first: files(await rt.create('pair')), flip: async () => files(await rt.send('p1', { type: 'flip' })), look: async () => files(await rt.snapshot('p1')) }
+    }
+
+    it.each([
+      ['the same schema', note],
+      ['another schema', why],
+    ])('does not send a schema again when a region asking %s stops and starts offering the event', async (_, other) => {
+      const { flip } = await start(region({ schema: note }, { schema: note }), region({ schema: other }))
+      const alone = await flip()
+      expect(alone).toHaveLength(1)
+      expect(alone[0]!.schema).toBeUndefined()
+      const both = await flip()
+      expect(both.map((e) => e.listed)).toEqual([true, true])
+    })
+
+    it('prints both when a region starts asking a schema not on the page, since the driver would send the shape it saw last', async () => {
+      const { first, flip, look } = await start(region({ schema: note }, { schema: note }), { ...region({ schema: why }), initial: 'y' })
+      expect(first).toHaveLength(1)
+      expect((await flip()).map((e) => e.schema)).toEqual(['{\n  note: string\n}', '{\n  why: string\n}'])
+      expect((await look()).map((e) => e.listed)).toEqual([true, true])
+    })
+
+    it('still names both moves alone after one of them is described', async () => {
+      const { rt, look } = await start(region({ schema: note }), region({ schema: why }))
+      await rt.describe('p1', 'file')
+      expect((await look()).map((e) => e.listed)).toEqual([true, true])
+    })
+
+    it('prints the schemas when the destinations asking them swap, and again when they swap back', async () => {
+      // Each region asks the same schema throughout; it is where they lead that swaps, so the pair of schemas never changes.
+      const [p, q] = ['#pair.p.end', '#pair.q.end']
+      const { first, flip } = await start(
+        region({ schema: note, target: p }, { schema: note, target: q }),
+        region({ schema: why, target: q }, { schema: why, target: p }),
+      )
+      const schemas = ['{\n  note: string\n}', '{\n  why: string\n}']
+      expect(first.map((e) => e.schema)).toEqual(schemas)
+      expect((await flip()).map((e) => e.schema)).toEqual(schemas)
+      expect((await flip()).map((e) => e.schema)).toEqual(schemas)
+    })
+  })
+
   it('describe with an event returns that move alone, so the schema a driver asked for is not buried under the state', async () => {
     // Drivers sent empty payloads to learn a schema, because describe printed the state's full instructions and data
     // first and the schema last (ADR-0015).
