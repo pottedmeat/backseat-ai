@@ -67,13 +67,15 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
       )
     case 'union':
       // Only an option the value could be: another variant would vouch for a field zod drops from this one.
-      return def.options.some((option) => (z.safeParse(option, value).error?.issues ?? []).every(isContent) && hasShape(option, value))
+      return def.options.some((option) => couldBe(option, value))
+    case 'catch':
+      // Zod replaces a value of the wrong type without an issue, so it is looked for here.
+      return value === undefined || couldBe(def.innerType, value)
     case 'optional':
     case 'nullable':
     case 'nonoptional':
     case 'default':
     case 'prefault':
-    case 'catch':
     case 'readonly':
       return value === undefined || value === null || hasShape(def.innerType, value)
     case 'pipe':
@@ -88,6 +90,9 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
       return typeof value !== 'object' || value === null
   }
 }
+
+/** Whether a value is what the schema asks for but for what it holds: every issue zod raises is about content, and nothing is dropped unsaid. */
+const couldBe = (schema: z.core.$ZodType, value: unknown): boolean => (z.safeParse(schema, value).error?.issues ?? []).every(isContent) && hasShape(schema, value)
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 

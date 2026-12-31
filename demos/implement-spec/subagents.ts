@@ -147,7 +147,7 @@ export const implementer = builder.createMachine({
               branch: z
                 .string()
                 .min(1)
-                .refine((branch) => branch !== integrationBranch, { message: 'that is the integration branch. Work on your own branch, based on it.' })
+                .refine((branch) => branch !== integrationBranch, { message: 'that is the integration branch. Work on your own branch, based on it.', params: { content: true } })
                 .describe('your own branch in it'),
               base: commit('the integration branch commit your branch is based on'),
             }),

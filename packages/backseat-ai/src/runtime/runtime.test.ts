@@ -663,6 +663,21 @@ describe('send', () => {
     expect(validatePayload(pattern, { ref: '12' })).toMatchObject({ ok: false, contentOnly: true })
   })
 
+  it('takes a wrongly typed field as shape where the schema catches it, though zod replaces it unsaid', () => {
+    // Told the shape was right, a driver would never learn that what it sent there was thrown away (ADR-0021).
+    const schema = z.object({ id: z.string().min(2), note: z.string().min(2).catch('none') })
+    const contentOnly = (payload: unknown) => {
+      const validated = validatePayload(schema, payload)
+      return !validated.ok && validated.contentOnly
+    }
+    expect(contentOnly({ id: 'x', note: 5 })).toBe(false)
+    expect(contentOnly({ id: 'x', note: null })).toBe(false)
+    expect(contentOnly({ id: 'x', note: 'nn' })).toBe(true)
+    // Rightly typed, or left for the schema to fill in.
+    expect(contentOnly({ id: 'x', note: 'n' })).toBe(true)
+    expect(contentOnly({ id: 'x' })).toBe(true)
+  })
+
   it('rejects unknown events before they reach the actor at all', async () => {
     const rt = runtime()
     await rt.create('lead')
