@@ -220,6 +220,10 @@ ctx.addIssue({
 one unmarked issue brings it back. Leave a check unmarked when it reports a field that is missing, unknown or wrongly
 typed. The message is then all the driver is told, so a marked one has to say what to send instead.
 
+The same goes for zod's own length, range, format and multiple checks, which need no mark. Zod's message gives the limit
+or the pattern, and the field's `.describe()` is left out with the schema. Where the limit doesn't explain itself, give
+the check a message: `z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`.
+
 ## `effect`
 
 The tool call the transition exists to make: a read or a write the machine owns, made through a transition instead of
