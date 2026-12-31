@@ -615,6 +615,7 @@ describe('send', () => {
       (value) => [z.union([item, z.string()]), value],
       (value) => [z.lazy(() => item), value],
       (value) => [z.tuple([z.string(), item]), ['s', value]],
+      (value) => [z.object({}).catchall(item), { key: value }],
     ]
     for (const wrap of holders) {
       expect(contentOnly(...wrap(right))).toBe(true)
@@ -624,8 +625,33 @@ describe('send', () => {
     expect(contentOnly(pair, ['s'])).toBe(false)
     expect(contentOnly(pair, ['s', 1, 2])).toBe(false)
     expect(contentOnly(pair, ['s', 1])).toBe(true)
+    // An item the schema fills in may be left off.
+    expect(contentOnly(z.tuple([z.string(), z.string().default('d')]), ['s'])).toBe(true)
     // An array's own length check is about a value.
     expect(contentOnly(z.array(z.string()).min(2), ['s'])).toBe(true)
+  })
+
+  it('takes a field of another variant as shape, since zod drops it from the variant the payload is', () => {
+    // Judged by the variant it does not match, the payload looked right, and the driver lost the field unsaid (ADR-0021).
+    const pass = z.object({ kind: z.literal('pass'), note: z.string().min(2).optional() })
+    const fail = z.object({ kind: z.literal('fail'), reason: z.string() })
+    for (const verdict of [z.union([pass, fail]), z.discriminatedUnion('kind', [pass, fail])]) {
+      const contentOnly = (value: unknown) => {
+        const validated = validatePayload(z.object({ id: z.string().min(2), verdict }), { id: 'x', verdict: value })
+        return !validated.ok && validated.contentOnly
+      }
+      expect(contentOnly({ kind: 'pass', reason: 'r' })).toBe(false)
+      expect(contentOnly({ kind: 'pass', note: 'nn' })).toBe(true)
+      // The variant it is, with a value refused in it.
+      expect(contentOnly({ kind: 'pass', note: 'n' })).toBe(true)
+    }
+  })
+
+  it('takes a fraction where a whole number is asked as a refused value, though zod calls it a type', () => {
+    // The field is there and holds a number, and the message says which kind; the schema would add nothing (ADR-0021).
+    const count = z.object({ count: z.number().int() })
+    expect(validatePayload(count, { count: 1.5 })).toMatchObject({ ok: false, contentOnly: true })
+    expect(validatePayload(count, { count: 'one' })).toMatchObject({ ok: false, contentOnly: false })
   })
 
   it('rejects unknown events before they reach the actor at all', async () => {

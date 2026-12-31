@@ -38,6 +38,8 @@ const CONTENT_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_mu
  * issue of any other code is taken as shape, which prints the schema (ADR-0021).
  */
 function isContent(issue: z.core.$ZodIssue): boolean {
+  // A fraction sent for an integer: zod calls it a type, but the field holds a number.
+  if (issue.code === 'invalid_type') return issue.expected === 'int'
   return CONTENT_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.content === true)
 }
 
@@ -50,7 +52,7 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
   const { def } = (schema as z.core.$ZodTypes)._zod
   switch (def.type) {
     case 'object':
-      return isRecord(value) && Object.entries(value).every(([key, held]) => (Object.hasOwn(def.shape, key) ? hasShape(def.shape[key]!, held) : def.catchall !== undefined))
+      return isRecord(value) && Object.entries(value).every(([key, held]) => (Object.hasOwn(def.shape, key) ? hasShape(def.shape[key]!, held) : def.catchall !== undefined && hasShape(def.catchall, held)))
     case 'record':
       return isRecord(value) && Object.values(value).every((held) => hasShape(def.valueType, held))
     case 'array':
@@ -58,11 +60,12 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
     case 'tuple':
       return (
         Array.isArray(value) &&
-        def.items.every((item, i) => (i < value.length ? hasShape(item, value[i]) : item._zod.optin === 'optional')) &&
+        def.items.every((item, i) => (i < value.length ? hasShape(item, value[i]) : item._zod.optin !== undefined)) &&
         value.slice(def.items.length).every((item) => def.rest && hasShape(def.rest, item))
       )
     case 'union':
-      return def.options.some((option) => hasShape(option, value))
+      // Only an option the value could be: another variant would vouch for a field zod drops from this one.
+      return def.options.some((option) => (z.safeParse(option, value).error?.issues ?? []).every(isContent) && hasShape(option, value))
     case 'optional':
     case 'nullable':
     case 'nonoptional':
