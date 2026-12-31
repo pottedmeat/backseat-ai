@@ -803,12 +803,14 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
 }
 
 /**
- * The node a move's shown schema is recorded against (ADR-0016): its destination, or, for a move with none, the node
- * that declares it. A targetless move declared on the root is listed under whichever atomic state the actor is in, and
- * keyed by that it was re-sent, unchanged, on the first arrival at every state.
+ * What a move's shown schema is recorded against besides its event (ADR-0016): its destination, or nothing for a move
+ * with none, whichever node declares it. Keyed by the atomic state it is listed under, or by the state declaring it, one
+ * schema was re-sent, unchanged, by every state that offers the move, and a state could name the move alone after
+ * another had shown it differently.
  */
 function shownUnder(res: Resolved, enabled: EnabledTransition): string {
-  return stripId(res.machine, (enabled.transition.target?.[0] ?? enabled.transition.source).id)
+  const target = enabled.transition.target?.[0]
+  return target ? stripId(res.machine, target.id) : ''
 }
 
 /**

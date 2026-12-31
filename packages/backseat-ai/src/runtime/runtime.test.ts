@@ -310,6 +310,49 @@ describe('discovery and progressive disclosure', () => {
     expect(inC.schema).toBe('{\n  q: string\n  scope: "mine"\n}')
   })
 
+  it('shows a move with no destination that several states declare alike once per actor, and again after another state asked it differently', async () => {
+    // `file` is declared by each state, as a move offered in some states and not others has to be. Keyed by the state
+    // declaring it, its schema was re-sent, unchanged, by every one: 48 KB of one event's schema in one run (ADR-0016).
+    // The same key named it alone in `a` after `c` had shown another shape, and the driver sends the shape it saw last.
+    const file = (schema: z.ZodObject) => ({ description: 'File a note.', meta: { schema, effect: () => 'filed' } })
+    const note = z.object({ note: z.string() })
+    const filer = setup({
+      types: {
+        context: {} as { agent: AgentTrackingContext },
+        events: {} as AgentTrackingEvent | { type: 'file'; note: string; why?: string } | { type: 'next' },
+        meta: {} as AgentMeta,
+      },
+    }).createMachine({
+      id: 'filer',
+      description: 'Filer.',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      initial: 'a',
+      states: {
+        a: { description: 'A.', on: { file: file(note), next: { target: 'b' } } },
+        b: { description: 'B.', on: { file: file(note), next: { target: 'c' } } },
+        c: { description: 'C.', on: { file: file(note.extend({ why: z.string() })), next: { target: 'a' } } },
+      },
+    })
+    const rt = createRuntime({ machines: { filer }, createId: () => 'f1' })
+    const move = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events).find((e) => e.type === 'file')!
+    const next = async () => move(await rt.send('f1', { type: 'next' }))
+
+    expect(move(await rt.create('filer')).schema).toBe('{\n  note: string\n}')
+
+    const inB = await next()
+    expect(inB.schema).toBeUndefined()
+    expect(inB.schemaShown).toBe(true)
+
+    expect((await next()).schema).toContain('why: string')
+
+    const backInA = await next()
+    expect(backInA.listed).toBeUndefined()
+    expect(backInA.schema).toBe('{\n  note: string\n}')
+    // And once this state's shape is the one last shown, the move is named alone again.
+    expect(move(await rt.snapshot('f1')).listed).toBe(true)
+  })
+
   it('describe with an event returns that move alone, so the schema a driver asked for is not buried under the state', async () => {
     // Drivers sent empty payloads to learn a schema, because describe printed the state's full instructions and data
     // first and the schema last (ADR-0015).

@@ -9,7 +9,7 @@ import type { SettledSite, Site } from './sites.js'
 export type AgentTrackingContext = {
   /**
    * `"<eventType>-><targetId>"` pair to the rendered schema text last shown for it; re-shown when the text changes. The
-   * target is the move's destination, or for a targetless move the node that declares it (ADR-0016).
+   * target is the move's destination, and empty for a targetless move, whichever node declares it (ADR-0016).
    */
   shown: Record<string, string>
   /** State ids whose instructions have been presented at least once. */
