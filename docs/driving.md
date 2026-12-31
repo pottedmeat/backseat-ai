@@ -388,7 +388,8 @@ schema follows. When every issue is about a value in a payload of the right shap
 `the payload has the right shape, but a value in it was refused. Call describe ${type} to see its schema.`
 ```
 
-A length, range, format, multiple or whole number that zod checks itself is about a value. A refinement is taken to be
+A length, range, format, multiple or whole number that zod checks itself is about a value. An enum, literal or template
+literal mismatch and a tuple of the wrong length are about the shape. A refinement is taken to be
 about the shape unless its author marks it ([`machines.md`](./machines.md#a-refinement-says-when-it-is-about-a-value)).
 
 **`refused`** and **`action-failed`** carry the thrown message, so a `RejectedEvent` should say what to do instead.

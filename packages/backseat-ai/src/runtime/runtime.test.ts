@@ -683,6 +683,21 @@ describe('send', () => {
     expect(validatePayload(z.object({ id: z.string().min(2), note }), { id: 'x' })).toMatchObject({ ok: false, valueOnly: true })
   })
 
+  it('takes a coerced field that is missing or wrongly typed as shape, though zod converts it and calls it a length or range', () => {
+    // Zod measures the string "undefined", so the driver was told the shape was right and never that the field was owed (ADR-0021).
+    const missing = (field: z.ZodType) => validatePayload(z.object({ id: z.string().min(2), field }), { id: 'x' })
+    expect(missing(z.coerce.string().min(20))).toMatchObject({ ok: false, valueOnly: false })
+    expect(valueOnly(z.coerce.number().min(1), null)).toBe(false)
+    expect(valueOnly(z.coerce.number().min(5), true)).toBe(false)
+    expect(valueOnly(z.array(z.coerce.number()), ['5'])).toBe(false)
+    expect(valueOnly(z.record(z.enum(['a', 'b']), z.coerce.string().min(10)), { a: 'long enough' })).toBe(false)
+    expect(valueOnly(z.partialRecord(z.enum(['a', 'b']), z.coerce.string().min(10)), { a: 'long enough' })).toBe(true)
+    // Sent as its own type, it is judged as any other field is, and one the schema lets go may be left off.
+    expect(valueOnly(z.coerce.number().min(5), 3)).toBe(true)
+    expect(missing(z.coerce.string().min(20).optional())).toMatchObject({ ok: false, valueOnly: true })
+    expect(missing(z.coerce.number().default(1))).toMatchObject({ ok: false, valueOnly: true })
+  })
+
   it('takes a null the schema catches as shape under a wrapper too, and one the schema allows as no fault', () => {
     // Only `.nullable()` takes a null. The other wrappers hand it on to the catch, which throws it away unsaid (ADR-0021).
     const caught = z.string().catch('none')

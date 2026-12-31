@@ -220,10 +220,14 @@ ctx.addIssue({
 one unmarked issue brings it back. The message of a marked issue is then all the driver is told, so it has to say what
 to send instead. Leave a check unmarked when it reports a field that is missing, unknown or wrongly typed.
 
-The same goes for zod's own length, range, format and multiple checks, which need no mark. Zod's message gives the limit
-or the pattern, and the field's `.describe()` is left out with the schema. Where the limit doesn't explain itself, give
-the check a message: `z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`. A `z.stringFormat` always needs one,
-as its third argument: zod says only `Invalid` and the format's name.
+Some payloads print the schema whatever is marked, because Backseat can't tell whether zod dropped part of what was
+sent: one with a field under `z.preprocess` or under any schema piped into another, or with an object or array under an
+intersection. So does one where a `z.coerce` field is missing or was sent as another type.
+
+The same goes for zod's own length, range, format and multiple checks, which need no mark. Zod's message gives the limit,
+the pattern or only the format's name (`Invalid ISO date`), and the field's `.describe()` is left out with the schema.
+Where the limit doesn't explain itself, give the check a message: `z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`.
+A `z.stringFormat` always needs one, as its third argument: zod says only `Invalid` and the format's name.
 
 ## `effect`
 

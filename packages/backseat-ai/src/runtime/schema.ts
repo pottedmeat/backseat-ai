@@ -48,15 +48,18 @@ function isAboutValue(issue: z.core.$ZodIssue): boolean {
 /**
  * Whether a value has the structure its schema declares, at any depth: no undeclared field, which a plain object schema
  * drops without an issue, and no tuple of the wrong length, which zod reports under the same codes as an array's length
- * check. An object or array under a schema type not named here can't be judged, so it counts as misshapen.
+ * check. Nor a coerced field missing or wrongly typed, which zod converts first and may then report as a length or range.
+ * An object or array under a schema type not named here can't be judged, so it counts as misshapen.
  */
 function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
   const { def } = (schema as z.core.$ZodTypes)._zod
+  if ('coerce' in def && def.coerce) return typeof value === def.type
   switch (def.type) {
     case 'object':
-      return isRecord(value) && Object.entries(value).every(([key, held]) => (Object.hasOwn(def.shape, key) ? hasShape(def.shape[key]!, held) : def.catchall !== undefined && hasShape(def.catchall, held)))
+      return isRecord(value) && Object.entries(def.shape).every(([key, field]) => holds(value, key, field)) && Object.entries(value).every(([key, held]) => (Object.hasOwn(def.shape, key) ? hasShape(def.shape[key]!, held) : def.catchall !== undefined && hasShape(def.catchall, held)))
     case 'record':
-      return isRecord(value) && Object.values(value).every((held) => hasShape(def.valueType, held))
+      // An enum's keys are each asked for, as an object's fields are, unless the record is partial.
+      return isRecord(value) && [...((!def.partial && def.keyType._zod.values) || [])].every((key) => holds(value, key as PropertyKey, def.valueType)) && Object.values(value).every((held) => hasShape(def.valueType, held))
     case 'array':
       return Array.isArray(value) && value.every((item) => hasShape(def.element, item))
     case 'tuple':
@@ -94,6 +97,9 @@ function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
       return typeof value !== 'object' || value === null
   }
 }
+
+/** Whether a key is there, or its schema lets it be left off. */
+const holds = (held: object, key: PropertyKey, field: z.core.$ZodType): boolean => Object.hasOwn(held, key) || field._zod.optin !== undefined
 
 /** Whether a value is what the schema asks for but for what it holds: every issue zod raises is about a value, and nothing is dropped unsaid. */
 const couldBe = (schema: z.core.$ZodType, value: unknown): boolean => (z.safeParse(schema, value).error?.issues ?? []).every(isAboutValue) && hasShape(schema, value)
