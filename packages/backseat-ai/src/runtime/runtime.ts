@@ -783,7 +783,8 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
     const schema = renderSchema(contractOf(enabled, snap.context))
     const key = listedKey(state, enabled.type, targetId)
     const digest = createHash('sha256').update(JSON.stringify([group.description, entry.description, entry.requires, schema])).digest('base64url').slice(0, 16)
-    const schemaShown = shown[shownKey(enabled.type, shownUnder(res, enabled))] === schema
+    // Both: the event's own entry catches another shape shown since for a move of it that leads elsewhere.
+    const schemaShown = shown[enabled.type] === schema && shown[shownKey(enabled.type, shownUnder(res, enabled))] === schema
     if (!full && listed[key] === digest && schemaShown) {
       entry.listed = true
       group.events.push(entry)

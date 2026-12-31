@@ -353,6 +353,40 @@ describe('discovery and progressive disclosure', () => {
     expect(move(await rt.snapshot('f1')).listed).toBe(true)
   })
 
+  it('prints a move whole again when its event was last shown with another schema and another destination', async () => {
+    // In `a`, `file` stays put; in `b` it leads back to `a` and asks something else. A driver back in `a` holds `b`'s
+    // schema last, and shown the move by name alone it sends that shape. Recorded per destination, the two never met.
+    const filer = setup({
+      types: {
+        context: {} as { agent: AgentTrackingContext },
+        events: {} as AgentTrackingEvent | { type: 'file'; note?: string; why?: string } | { type: 'next' },
+        meta: {} as AgentMeta,
+      },
+    }).createMachine({
+      id: 'filer',
+      description: 'Filer.',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      initial: 'a',
+      states: {
+        a: { description: 'A.', on: { file: { meta: { schema: z.object({ note: z.string() }), effect: () => 'filed' } }, next: { target: 'b' } } },
+        b: { description: 'B.', on: { file: { target: 'a', meta: { schema: z.object({ why: z.string() }) } }, next: { target: 'a' } } },
+      },
+    })
+    const rt = createRuntime({ machines: { filer }, createId: () => 'f1' })
+    const file = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events).find((e) => e.type === 'file')!
+
+    expect(file(await rt.create('filer')).schema).toContain('note')
+    const inB = await rt.send('f1', { type: 'next' })
+    expect(file(inB).schema).toContain('why')
+    // `next` asks the same nothing in both states, but its move to `a` is new here, so it says so rather than being withheld.
+    expect((inB as Summary).targets.flatMap((t) => t.events).find((e) => e.type === 'next')!.schema).toBe('{}')
+
+    const back = file(await rt.send('f1', { type: 'next' }))
+    expect(back.listed).toBeUndefined()
+    expect(back.schema).toContain('note')
+  })
+
   it('describe with an event returns that move alone, so the schema a driver asked for is not buried under the state', async () => {
     // Drivers sent empty payloads to learn a schema, because describe printed the state's full instructions and data
     // first and the schema last (ADR-0015).

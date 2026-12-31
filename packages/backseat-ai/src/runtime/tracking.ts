@@ -9,7 +9,8 @@ import type { SettledSite, Site } from './sites.js'
 export type AgentTrackingContext = {
   /**
    * `"<eventType>-><targetId>"` pair to the rendered schema text last shown for it; re-shown when the text changes. The
-   * target is the move's destination, and empty for a targetless move, whichever node declares it (ADR-0016).
+   * target is the move's destination, and empty for a targetless move, whichever node declares it. The event type alone
+   * holds the schema last shown for the event, wherever it led (ADR-0016).
    */
   shown: Record<string, string>
   /** State ids whose instructions have been presented at least once. */
@@ -112,7 +113,7 @@ const recordPresented = assign({
     if ('listed' in event) return { ...context.agent, listed: { ...context.agent.listed, ...event.listed } }
     return event.eventType === undefined
       ? { ...context.agent, visited: append(context.agent.visited, event.targetId) }
-      : { ...context.agent, shown: { ...context.agent.shown, [shownKey(event.eventType, event.targetId)]: event.schema ?? '' } }
+      : { ...context.agent, shown: { ...context.agent.shown, [event.eventType]: event.schema ?? '', [shownKey(event.eventType, event.targetId)]: event.schema ?? '' } }
   },
 }) as ActionFunction<any, any, any, any, never, never, never, never, never>
 
