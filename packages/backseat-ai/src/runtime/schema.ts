@@ -40,6 +40,8 @@ const CONTENT_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_mu
 function isContent(issue: z.core.$ZodIssue): boolean {
   // A fraction sent for an integer: zod calls it a type, but the field holds a number.
   if (issue.code === 'invalid_type') return issue.expected === 'int'
+  // A template literal is a type, as a literal is, and zod's message for a mismatch does not say what was expected.
+  if (issue.code === 'invalid_format' && issue.format === 'template_literal') return false
   return CONTENT_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.content === true)
 }
 

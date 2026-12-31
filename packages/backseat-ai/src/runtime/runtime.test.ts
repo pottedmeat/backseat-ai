@@ -654,6 +654,15 @@ describe('send', () => {
     expect(validatePayload(count, { count: 'one' })).toMatchObject({ ok: false, contentOnly: false })
   })
 
+  it('takes a template literal mismatch as shape, though zod calls it a format', () => {
+    // Zod says only "Invalid input", so without the schema the driver is never told what to send (ADR-0021).
+    const template = z.object({ ref: z.templateLiteral(['PR-', z.number()]) })
+    expect(validatePayload(template, { ref: '12' })).toMatchObject({ ok: false, contentOnly: false })
+    // A pattern's message names the pattern, so it stays a refused value.
+    const pattern = z.object({ ref: z.string().regex(/^PR-\d+$/) })
+    expect(validatePayload(pattern, { ref: '12' })).toMatchObject({ ok: false, contentOnly: true })
+  })
+
   it('rejects unknown events before they reach the actor at all', async () => {
     const rt = runtime()
     await rt.create('lead')
