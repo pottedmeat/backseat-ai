@@ -767,8 +767,9 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
   const state = atomicNodes(snap).map((node) => stripId(res.machine, node.id)).join(', ')
   const printed: Record<string, string> = {}
   const groups = new Map<string, Summary['targets'][number]>()
-  for (const enabled of enabledTransitions(snap)) {
-    if (waiting(enabled)) continue
+  // Rendered every call so a schema that is a function of context re-shows the moment its text changes.
+  const offered = enabledTransitions(snap).filter((enabled) => !waiting(enabled)).map((enabled) => ({ enabled, schema: renderSchema(contractOf(enabled, snap.context)) }))
+  for (const { enabled, schema } of offered) {
     const targetId = stripId(res.machine, enabled.target.id)
     let group = groups.get(targetId)
     if (!group) {
@@ -779,12 +780,12 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
     if (enabled.transition.description) entry.description = enabled.transition.description
     const settled = metaOf(enabled.transition)?.settled
     if (settled?.length) entry.requires = requiresSentence(settled)
-    // Rendered every call so a schema that is a function of context re-shows the moment its text changes.
-    const schema = renderSchema(contractOf(enabled, snap.context))
     const key = listedKey(state, enabled.type, targetId)
     const digest = createHash('sha256').update(JSON.stringify([group.description, entry.description, entry.requires, schema])).digest('base64url').slice(0, 16)
+    // Parallel regions can offer one event at once, each with its own schema: recorded together, as they were shown.
+    const asked = offered.filter((other) => other.enabled.type === enabled.type).map((other) => other.schema).join('\n')
     // Both: the event's own entry catches another shape shown since for a move of it that leads elsewhere.
-    const schemaShown = shown[enabled.type] === schema && shown[shownKey(enabled.type, shownUnder(res, enabled))] === schema
+    const schemaShown = shown[enabled.type] === asked && shown[shownKey(enabled.type, shownUnder(res, enabled))] === asked
     if (!full && listed[key] === digest && schemaShown) {
       entry.listed = true
       group.events.push(entry)
@@ -793,7 +794,7 @@ function targetsOf(res: Resolved, snap: AnyMachineSnapshot, presented: AgentTrac
     printed[key] = digest
     if (!schemaShown) {
       entry.schema = schema
-      presented.push({ type: AGENT_PRESENTED, eventType: enabled.type, targetId: shownUnder(res, enabled), schema })
+      presented.push({ type: AGENT_PRESENTED, eventType: enabled.type, targetId: shownUnder(res, enabled), schema: asked })
     } else {
       entry.schemaShown = true
     }

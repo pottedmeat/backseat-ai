@@ -387,6 +387,33 @@ describe('discovery and progressive disclosure', () => {
     expect(back.schema).toContain('note')
   })
 
+  it('names moves of one event alone once each has been shown, when two parallel regions ask it differently', async () => {
+    // Both are on the driver's page at once, so neither has replaced the other. Recorded one over the other, each
+    // response printed one of them whole again, in turn, for as long as the actor stayed there (ADR-0016).
+    const file = (schema: z.ZodObject) => ({ meta: { schema, effect: () => 'filed' } })
+    const region = (schema: z.ZodObject) => ({ initial: 'x', states: { x: { description: 'X.', on: { file: file(schema) } } } })
+    const pair = setup({
+      types: {
+        context: {} as { agent: AgentTrackingContext },
+        events: {} as AgentTrackingEvent | { type: 'file'; note?: string; why?: string },
+        meta: {} as AgentMeta,
+      },
+    }).createMachine({
+      id: 'pair',
+      description: 'Pair.',
+      type: 'parallel',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      states: { p: region(z.object({ note: z.string() })), q: region(z.object({ why: z.string() })) },
+    })
+    const rt = createRuntime({ machines: { pair }, createId: () => 'p1' })
+    const files = (s: unknown) => (s as Summary).targets.flatMap((t) => t.events)
+
+    expect(files(await rt.create('pair')).map((e) => e.schema)).toEqual(['{\n  note: string\n}', '{\n  why: string\n}'])
+    expect(files(await rt.snapshot('p1')).map((e) => e.listed)).toEqual([true, true])
+    expect(files(await rt.snapshot('p1')).map((e) => e.listed)).toEqual([true, true])
+  })
+
   it('describe with an event returns that move alone, so the schema a driver asked for is not buried under the state', async () => {
     // Drivers sent empty payloads to learn a schema, because describe printed the state's full instructions and data
     // first and the schema last (ADR-0015).

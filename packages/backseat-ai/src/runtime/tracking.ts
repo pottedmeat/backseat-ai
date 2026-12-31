@@ -10,7 +10,8 @@ export type AgentTrackingContext = {
   /**
    * `"<eventType>-><targetId>"` pair to the rendered schema text last shown for it; re-shown when the text changes. The
    * target is the move's destination, and empty for a targetless move, whichever node declares it. The event type alone
-   * holds the schema last shown for the event, wherever it led (ADR-0016).
+   * holds the schema last shown for the event, wherever it led. Moves of one event offered at once, by parallel regions,
+   * are recorded as their schemas together (ADR-0016).
    */
   shown: Record<string, string>
   /** State ids whose instructions have been presented at least once. */
