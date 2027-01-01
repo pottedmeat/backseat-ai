@@ -215,7 +215,9 @@ ctx.addIssue({
 })
 ```
 
-`.refine` takes the same `params` beside its `message`. The schema is left out only when every issue is about a value,
+`.refine` takes the same `params` beside its `message`. Only a `custom` issue is read for the mark: one that a
+`superRefine` adds under a code of zod's own, such as `too_small`, is treated as zod's own check, so use `custom` for a
+missing or unknown field. The schema is left out only when every issue is about a value,
 so one unmarked issue brings it back. The message of a marked issue is then all the driver is told, so it has to say
 what to send instead. Mark a check when the driver can fix the payload from its message alone, as when a list leaves out
 a name the message gives. Leave it unmarked when the driver would need the schema: a field that is missing, unknown or

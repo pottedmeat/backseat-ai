@@ -186,7 +186,7 @@ export function renderError(message: string, usage?: Usage): string {
  *
  * A move already shown whole in this state, unchanged, is `listed` and goes in one list of names after the moves
  * printed whole, one line per target, `- event, event → target`, under a line saying where they were shown and how
- * to see one again (ADR-0016). A destination whose every move is listed loses its heading and description with them.
+ * to see one again (ADR-0016). A target whose every move is listed loses its heading and description with them.
  */
 function moves(summary: Summary): string {
   // Not "Nothing": a move held back for running children is coming, and the refusal that sent the driver here says to
