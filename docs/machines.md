@@ -215,9 +215,11 @@ ctx.addIssue({
 })
 ```
 
-`.refine` takes the same `params` beside its `message`. The schema is left out only when every issue is about a value, so
-one unmarked issue brings it back. The message of a marked issue is then all the driver is told, so it has to say what
-to send instead. Leave a check unmarked when it reports a field that is missing, unknown or wrongly typed.
+`.refine` takes the same `params` beside its `message`. The schema is left out only when every issue is about a value,
+so one unmarked issue brings it back. The message of a marked issue is then all the driver is told, so it has to say
+what to send instead. Mark a check when the driver can fix the payload from its message alone, as when a list leaves out
+a name the message gives. Leave it unmarked when the driver would need the schema: a field that is missing, unknown or
+wrongly typed.
 
 Zod's own length, range, format, multiple and whole number checks are about a value and need no mark. Zod's message gives
 the limit, the pattern or only the format's name (`Invalid ISO date`), and when the schema is left out, so is the field's
