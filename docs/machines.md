@@ -224,6 +224,8 @@ the limit, the pattern or only the format's name (`Invalid ISO date`), and when 
 `.describe()`. Where the limit doesn't explain itself, give the check a message:
 `z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`.
 A `z.stringFormat` always needs one, as its third argument: zod says only `Invalid` and the format's name.
+So does a built-in format narrowed by an option, such as `z.url({ hostname })`, `z.url({ protocol })` or
+`z.email({ pattern })`, as `error` beside the option: zod says only `Invalid URL`, even of a valid URL on another host.
 
 ## `effect`
 
