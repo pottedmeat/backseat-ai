@@ -34,8 +34,8 @@ const VALUE_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_mult
 
 /**
  * Whether an issue is about a value rather than a field or its type. A refinement can report either, an unknown field
- * included, so one counts as about a value only when its author says so with `params: { refuses: 'value' }`. An issue of
- * any other code prints the schema (ADR-0021).
+ * included, so its `custom` issue counts as about a value only when its author says so with `params: { refuses: 'value' }`.
+ * One it adds under a code of zod's own is judged as zod's is. An issue of any other code prints the schema (ADR-0021).
  */
 function isAboutValue(issue: z.core.$ZodIssue): boolean {
   // A fraction sent for an integer: zod calls it a type, but the field holds a number.
