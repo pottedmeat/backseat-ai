@@ -121,7 +121,7 @@ The recorded run's record ends:
 ### The trace
 
 `trace.jsonl` holds one JSON line per call, appended under its own lock so two calls finishing at once can't interleave.
-It records what the agent did and what it was shown, never XState's internal traffic. The runtime writes it, never an
+It records what the agent did and what came back, never XState's internal traffic. The runtime writes it, never an
 agent.
 
 ```ts packages/backseat-ai/src/runtime/trace.ts

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { backseat, scratchDir } from 'backseat-ai'
 import { createRuntime, memoryStore, renderRejection, renderSummary, setCurrentRun } from 'backseat-ai/testing'
-import type { Rejection, Summary } from 'backseat-ai/testing'
+import type { Rejection, RejectionDetail, Summary } from 'backseat-ai/testing'
 
 // A project checks its own machine the way this package checks its demos: in-process, with the effects it chooses and
 // nothing written to disk. The bin cannot do that for it — it loads the catalog as authored and keeps a run directory.
@@ -34,7 +34,8 @@ describe('backseat-ai/testing', () => {
     // The response is the object the bin would have printed, so a test asserts on its fields and renders it when the
     // words are what it is checking.
     const refused = (await rt.send('c1', { type: 'add' } as never)) as Rejection
-    expect(refused.issues?.map((issue) => issue.path)).toEqual(['by'])
+    const detail: RejectionDetail = refused
+    expect(detail.issues?.map((issue) => issue.path)).toEqual(['by'])
     expect(renderRejection(refused)).toMatch(/^Rejected: /)
     const moved = (await rt.send('c1', { type: 'add', by: 2 })) as Summary
     expect(moved.status).toBe('done')

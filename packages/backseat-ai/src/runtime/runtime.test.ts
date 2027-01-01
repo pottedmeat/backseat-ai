@@ -675,6 +675,17 @@ describe('payload validation', () => {
     const pattern = z.object({ ref: z.string().regex(/^PR-\d+$/) })
     expect(validatePayload(pattern, { ref: '12' })).toMatchObject({ ok: false, valueOnly: true })
   })
+
+  it('takes any other issue as needing the schema, a custom one marked with anything but `value` included', () => {
+    // Only an issue known to be about a value may hide the schema; one wrongly hidden leaves the driver guessing (ADR-0021).
+    const fields: Array<[z.ZodType, unknown]> = [
+      [z.union([z.string(), z.number()]), true],
+      [z.record(z.string().min(3), z.number()), { a: 1 }],
+      [z.map(z.object({ a: z.string() }), z.number()), new Map([[{ a: 'x' }, 'n']])],
+      [z.string().refine(() => false, { params: { refuses: 'field' } }), 'x'],
+    ]
+    for (const [field, value] of fields) expect(validatePayload(z.object({ field }), { field: value })).toMatchObject({ ok: false, valueOnly: false })
+  })
 })
 
 describe('enumeration', () => {

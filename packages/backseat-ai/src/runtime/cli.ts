@@ -37,7 +37,7 @@ export type CliOptions = Omit<RuntimeOptions, 'store'> & {
  * writes it back (ADR-0003). Exit code 0 on success, 2 when
  * the runtime rejected the event, 1 on any other error.
  *
- * Every invocation is appended to its run's `trace.jsonl` as the agent saw it (argv, actor, response, exit code); the
+ * Every invocation is appended to its run's `trace.jsonl` (argv, actor, structured response, exit code); the
  * human bin's `report` renders that log as a page. A run is its root actor's directory, and the invocation that sees
  * the root finish moves the run from live to completed (ADR-0006).
  */
