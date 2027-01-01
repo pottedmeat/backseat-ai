@@ -202,10 +202,9 @@ and keeps nothing. Add an `assign` only when something later reads the field
 
 ### A refinement says when it is about a value
 
-A refused payload is answered with its schema when its shape is wrong, and without it when only a value was refused
+A refused payload is answered with its schema, unless every issue is about a value
 ([`driving.md`](./driving.md#rejections)). Backseat can't tell which a refinement checks, since one may report an unknown
-or missing field, so it takes it as shape and prints the schema. Mark an issue about a value with
-`params: { refuses: 'value' }`:
+or missing field, so it prints the schema. Mark an issue about a value with `params: { refuses: 'value' }`:
 
 ```ts demos/pr-review/pr-review.ts
 ctx.addIssue({
@@ -220,20 +219,17 @@ ctx.addIssue({
 one unmarked issue brings it back. The message of a marked issue is then all the driver is told, so it has to say what
 to send instead. Leave a check unmarked when it reports a field that is missing, unknown or wrongly typed.
 
-Some payloads print the schema whatever is marked, because Backseat can't tell whether zod dropped part of what was
-sent: one with a field under `z.preprocess` or under any schema piped into another, or with an object or array under an
-intersection. So does one where a `z.coerce` field is missing or was sent as another type.
-
-The same goes for zod's own length, range, format and multiple checks, which need no mark. Zod's message gives the limit,
-the pattern or only the format's name (`Invalid ISO date`), and the field's `.describe()` is left out with the schema.
-Where the limit doesn't explain itself, give the check a message: `z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`.
+Zod's own length, range, format, multiple and whole number checks are about a value and need no mark. Zod's message gives
+the limit, the pattern or only the format's name (`Invalid ISO date`), and when the schema is left out, so is the field's
+`.describe()`. Where the limit doesn't explain itself, give the check a message:
+`z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`.
 A `z.stringFormat` always needs one, as its third argument: zod says only `Invalid` and the format's name.
 
 ## `effect`
 
 The tool call the transition exists to make: a read or a write the machine owns, made through a transition instead of
 beside the machine. The refusals the agent already gets then cover it. A call in the wrong state is `not-enabled`, a
-call with a misshapen payload is `invalid-payload` with the schema shown, and the trace is the call log
+call with a bad payload is `invalid-payload`, and the trace is the call log
 ([ADR-0011](./adr/0011-a-transition-may-run-the-tool-it-guards.md)).
 
 ```ts packages/backseat-ai/src/compiler/machine.ts

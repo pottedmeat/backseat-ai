@@ -521,12 +521,6 @@ describe('discovery and progressive disclosure', () => {
   })
 })
 
-/** Whether a refusal of a payload holding `value` under `field`, beside an `id` that is too short, is taken as about a value only. */
-const valueOnly = (field: z.ZodType, value: unknown) => {
-  const validated = validatePayload(z.object({ id: z.string().min(2), field }), { id: 'x', field: value })
-  return !validated.ok && validated.valueOnly
-}
-
 describe('send', () => {
   it('moves on a valid payload, applying schema defaults and dropping unknown keys before the machine sees the event', async () => {
     const rt = runtime()
@@ -551,9 +545,9 @@ describe('send', () => {
     expect(rejected.state[0]?.id).toBe('briefing')
   })
 
-  it('says whether a refused payload had the wrong shape or a refused value, and keeps the schema on the record either way', async () => {
-    // The driver needs the schema to fix a shape and not to fix a value (ADR-0021). Anything not known to be about a
-    // value counts as shape: a schema printed needlessly costs characters, one withheld leaves the driver guessing.
+  it('prints the schema unless every issue is about a value, and keeps it on the record either way', async () => {
+    // The driver needs the schema to fix a field and not to fix a value (ADR-0021). Anything not known to be about a
+    // value prints it: a schema printed needlessly costs characters, one withheld leaves the driver guessing.
     const schema = z
       .object({ id: z.string().min(2), kind: z.enum(['a', 'b']).optional(), note: z.string().optional() })
       .superRefine((payload, ctx) => {
@@ -581,145 +575,47 @@ describe('send', () => {
       return { valueOnly: rejected.valueOnly, printed: render(rejected).includes('The schema for this event:') }
     }
     const value = { valueOnly: true, printed: false }
-    const shape = { valueOnly: undefined, printed: true }
+    const other = { valueOnly: undefined, printed: true }
     // A length zod checks itself, and a refinement whose author marked it.
     expect(await refuse({ id: 'x' })).toEqual(value)
     expect(await refuse({ id: 'stale' })).toEqual(value)
     // Missing, wrongly typed, outside an enum.
-    expect(await refuse({})).toEqual(shape)
-    expect(await refuse({ id: 3 })).toEqual(shape)
-    expect(await refuse({ id: 'ok', kind: 'c' })).toEqual(shape)
+    expect(await refuse({})).toEqual(other)
+    expect(await refuse({ id: 3 })).toEqual(other)
+    expect(await refuse({ id: 'ok', kind: 'c' })).toEqual(other)
     // A refinement that does not say may be reporting an unknown field; one such issue is enough.
-    expect(await refuse({ id: 'plain' })).toEqual(shape)
-    expect(await refuse({ id: 'both' })).toEqual(shape)
-    // A misnamed field zod drops without an issue is still a wrong shape.
-    expect(await refuse({ id: 'stale', notes: 'n' })).toEqual(shape)
-    expect(asRejection(await rt.send('m1', { type: 'record', id: 'stale' })).message).toBe('the payload has the right shape, but a value in it was refused. Call describe record to see its schema.')
+    expect(await refuse({ id: 'plain' })).toEqual(other)
+    expect(await refuse({ id: 'both' })).toEqual(other)
+    // Zod drops a misnamed field without an issue, so the message must not vouch for the rest of the payload.
+    expect(await refuse({ id: 'stale', notes: 'n' })).toEqual(value)
+    expect(asRejection(await rt.send('m1', { type: 'record', id: 'stale' })).message).toBe('a value in the payload was refused. Call describe record to see its schema.')
   })
 
-  it('takes an unknown key a strict schema refuses as shape, and one a loose schema keeps as no fault', () => {
-    const strict = validatePayload(z.strictObject({ id: z.string().min(2) }), { id: 'x', extra: 1 })
-    expect(strict).toMatchObject({ ok: false, valueOnly: false })
-    const loose = validatePayload(z.looseObject({ id: z.string().min(2) }), { id: 'x', extra: 1 })
-    expect(loose).toMatchObject({ ok: false, valueOnly: true })
+  it('takes an unknown field a strict schema refuses as needing the schema', () => {
+    // Zod names only the field it did not recognize; the right name is in the schema (ADR-0021).
+    expect(validatePayload(z.strictObject({ id: z.string().min(2) }), { id: 'x', extra: 1 })).toMatchObject({ ok: false, valueOnly: false })
   })
 
-  it('takes a misnamed field or a wrong tuple length as shape at any depth, though zod says nothing or calls it a length', () => {
-    // Told the shape was right, a driver would not look for the field it misnamed (ADR-0021).
-    const item = z.object({ name: z.string(), note: z.string().optional() })
-    const right = { name: 'n', note: 'n' }
-    const misnamed = { name: 'n', notes: 'n' }
-    const holders: Array<(value: unknown) => [z.ZodType, unknown]> = [
-      (value) => [item, value],
-      (value) => [item.nullable().optional(), value],
-      (value) => [z.array(item), [right, value]],
-      (value) => [z.record(z.string(), item), { key: value }],
-      (value) => [z.union([item, z.string()]), value],
-      (value) => [z.lazy(() => item), value],
-      (value) => [z.tuple([z.string(), item]), ['s', value]],
-      (value) => [z.object({}).catchall(item), { key: value }],
-    ]
-    for (const wrap of holders) {
-      expect(valueOnly(...wrap(right))).toBe(true)
-      expect(valueOnly(...wrap(misnamed))).toBe(false)
-    }
-    const pair = z.tuple([z.string(), z.number()])
-    expect(valueOnly(pair, ['s'])).toBe(false)
-    expect(valueOnly(pair, ['s', 1, 2])).toBe(false)
-    expect(valueOnly(pair, ['s', 1])).toBe(true)
-    // An item the schema fills in may be left off.
-    expect(valueOnly(z.tuple([z.string(), z.string().default('d')]), ['s'])).toBe(true)
-    // An array's own length check is about a value.
-    expect(valueOnly(z.array(z.string()).min(2), ['s'])).toBe(true)
+  it("takes zod's own length, range and multiple checks as about a value, since the message gives the limit", () => {
+    // A schema reprinted beside a limit the driver was just told spends its context on nothing new (ADR-0021).
+    const fields: Array<[z.ZodType, unknown]> = [[z.string().max(2), 'long'], [z.array(z.string()).min(2), ['s']], [z.number().min(5), 3], [z.number().multipleOf(5), 3]]
+    for (const [field, value] of fields) expect(validatePayload(z.object({ field }), { field: value })).toMatchObject({ ok: false, valueOnly: true })
   })
 
-  it('takes a field of another variant as shape, since zod drops it from the variant the payload is', () => {
-    // Judged by the variant it does not match, the payload looked right, and the driver lost the field unsaid (ADR-0021).
-    const pass = z.object({ kind: z.literal('pass'), note: z.string().min(2).optional() })
-    const fail = z.object({ kind: z.literal('fail'), reason: z.string() })
-    for (const verdict of [z.union([pass, fail]), z.discriminatedUnion('kind', [pass, fail])]) {
-      expect(valueOnly(verdict, { kind: 'pass', reason: 'r' })).toBe(false)
-      expect(valueOnly(verdict, { kind: 'pass', note: 'nn' })).toBe(true)
-      // The variant it is, with a value refused in it.
-      expect(valueOnly(verdict, { kind: 'pass', note: 'n' })).toBe(true)
-    }
-  })
-
-  it('judges a value by the first union option that takes it, since zod keeps that one and drops what it does not declare', () => {
-    // A later option that declares the field, or keeps any, vouched for one the driver then lost unsaid (ADR-0021).
-    const narrow = z.object({ name: z.string() })
-    const wide = z.object({ name: z.string(), notes: z.string() })
-    const sent = { name: 'n', notes: 'q' }
-    for (const later of [wide, z.looseObject({ name: z.string() }), z.record(z.string(), z.string())]) expect(valueOnly(z.union([narrow, later]), sent)).toBe(false)
-    expect(valueOnly(z.union([z.string().catch('none'), z.number()]), 5)).toBe(false)
-    // The option that keeps the field comes first, so nothing is lost.
-    expect(valueOnly(z.union([wide, narrow]), sent)).toBe(true)
-  })
-
-  it('takes a fraction where a whole number is asked as a refused value, though zod calls it a type', () => {
+  it('takes a fraction where a whole number is asked as about a value, though zod calls it a type', () => {
     // The field is there and holds a number, and the message says which kind; the schema would add nothing (ADR-0021).
     const count = z.object({ count: z.number().int() })
     expect(validatePayload(count, { count: 1.5 })).toMatchObject({ ok: false, valueOnly: true })
     expect(validatePayload(count, { count: 'one' })).toMatchObject({ ok: false, valueOnly: false })
   })
 
-  it('takes a template literal mismatch as shape, though zod calls it a format', () => {
+  it('takes a template literal mismatch as needing the schema, though zod calls it a format', () => {
     // Zod says only "Invalid input", so without the schema the driver is never told what to send (ADR-0021).
     const template = z.object({ ref: z.templateLiteral(['PR-', z.number()]) })
     expect(validatePayload(template, { ref: '12' })).toMatchObject({ ok: false, valueOnly: false })
-    // A pattern's message names the pattern, so it stays a refused value.
+    // A pattern's message names the pattern, so it stays about a value.
     const pattern = z.object({ ref: z.string().regex(/^PR-\d+$/) })
     expect(validatePayload(pattern, { ref: '12' })).toMatchObject({ ok: false, valueOnly: true })
-  })
-
-  it('takes a wrongly typed field as shape where the schema catches it, though zod replaces it unsaid', () => {
-    // Told the shape was right, a driver would never learn that what it sent there was thrown away (ADR-0021).
-    const note = z.string().min(2).catch('none')
-    expect(valueOnly(note, 5)).toBe(false)
-    expect(valueOnly(note, null)).toBe(false)
-    expect(valueOnly(note, 'nn')).toBe(true)
-    // Rightly typed, or left for the schema to fill in.
-    expect(valueOnly(note, 'n')).toBe(true)
-    expect(validatePayload(z.object({ id: z.string().min(2), note }), { id: 'x' })).toMatchObject({ ok: false, valueOnly: true })
-  })
-
-  it('takes a coerced field that is missing or wrongly typed as shape, though zod converts it and calls it a length or range', () => {
-    // Zod measures the string "undefined", so the driver was told the shape was right and never that the field was owed (ADR-0021).
-    const missing = (field: z.ZodType) => validatePayload(z.object({ id: z.string().min(2), field }), { id: 'x' })
-    expect(missing(z.coerce.string().min(20))).toMatchObject({ ok: false, valueOnly: false })
-    expect(valueOnly(z.coerce.number().min(1), null)).toBe(false)
-    expect(valueOnly(z.coerce.number().min(5), true)).toBe(false)
-    expect(valueOnly(z.array(z.coerce.number()), ['5'])).toBe(false)
-    expect(valueOnly(z.record(z.enum(['a', 'b']), z.coerce.string().min(10)), { a: 'long enough' })).toBe(false)
-    expect(valueOnly(z.partialRecord(z.enum(['a', 'b']), z.coerce.string().min(10)), { a: 'long enough' })).toBe(true)
-    // Sent as its own type, it is judged as any other field is, and one the schema lets go may be left off.
-    expect(valueOnly(z.coerce.number().min(5), 3)).toBe(true)
-    expect(missing(z.coerce.string().min(20).optional())).toMatchObject({ ok: false, valueOnly: true })
-    expect(missing(z.coerce.number().default(1))).toMatchObject({ ok: false, valueOnly: true })
-  })
-
-  it('takes a null the schema catches as shape under a wrapper too, and one the schema allows as no fault', () => {
-    // Only `.nullable()` takes a null. The other wrappers hand it on to the catch, which throws it away unsaid (ADR-0021).
-    const caught = z.string().catch('none')
-    for (const note of [caught.optional(), caught.default('d'), caught.readonly()]) expect(valueOnly(note, null)).toBe(false)
-    for (const note of [caught.nullable(), z.string().nullable().optional(), z.object({ a: z.string() }).nullable().default(null)]) expect(valueOnly(note, null)).toBe(true)
-  })
-
-  it('takes a field whose schema reads the value before checking it as shape, since what it sent was not looked at', () => {
-    // A preprocess can turn a string into an object, and `any` lets one through unread. A field misnamed in it is dropped
-    // unsaid, so the driver must not be told the shape was right (ADR-0021).
-    const item = z.object({ name: z.string(), note: z.string().optional() })
-    const misnamed = { name: 'n', notes: 'n' }
-    expect(valueOnly(z.preprocess((value) => JSON.parse(value as string), item), JSON.stringify(misnamed))).toBe(false)
-    expect(valueOnly(z.preprocess((value) => value, z.string().catch('none')), 5)).toBe(false)
-    for (const piped of [z.any().pipe(item), z.unknown().pipe(item), z.custom(() => true).pipe(item)]) expect(valueOnly(piped, misnamed)).toBe(false)
-    // Nor when what takes anything is wrapped, or when the first schema keeps a field that the second drops.
-    const readers = [z.any().optional(), z.unknown().nullable(), z.lazy(() => z.any()), z.union([z.any(), z.string()]), z.looseObject({}), z.record(z.string(), z.unknown()), z.object({ name: z.string(), notes: z.string() })]
-    for (const reader of readers) expect(valueOnly((reader as z.ZodType<any, any>).pipe(item), misnamed)).toBe(false)
-    expect(valueOnly(z.string().transform((value) => JSON.parse(value)).pipe(item), JSON.stringify(misnamed))).toBe(false)
-    // A transform after the check leaves what was sent to be judged.
-    expect(valueOnly(item.transform((value) => value.name), { name: 'n' })).toBe(true)
-    expect(valueOnly(item.transform((value) => value.name), misnamed)).toBe(false)
   })
 
   it('rejects unknown events before they reach the actor at all', async () => {

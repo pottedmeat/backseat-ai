@@ -373,24 +373,23 @@ if (pending.length) return reject('pending-children', { pending, message: `${sti
 
 From `describe`, the second sentence is `<event> is offered once they have.` instead.
 
-**`invalid-payload`** lists each issue by its path, then, when the payload's shape is wrong, prints the whole contract:
+**`invalid-payload`** lists each issue by its path, then, unless every issue is about a value, prints the whole contract:
 
 ```ts packages/backseat-ai/src/runtime/render.ts
 if (rejection.issues?.length) blocks.push(rejection.issues.map((issue) => `- \`${issue.path}\`: ${issue.message}`).join('\n'))
 if (rejection.schema && !rejection.valueOnly) blocks.push('The schema for this event:\n\n' + schemaBlock(rejection.schema))
 ```
 
-The first line says which of the two it is ([ADR-0021](./adr/0021-a-refused-value-does-not-reprint-the-schema.md)). A
-field, at any depth, that is missing, unknown or wrongly typed reads `the payload does not match the schema.` and the
-schema follows. When every issue is about a value in a payload of the right shape, the schema is left out and the line says where it is:
+The first line says which of the two it is ([ADR-0021](./adr/0021-a-refused-value-does-not-reprint-the-schema.md)).
+With the schema it reads `the payload does not match the schema.` Without it, the line says where the schema is:
 
 ```ts packages/backseat-ai/src/runtime/runtime.ts
-`the payload has the right shape, but a value in it was refused. Call describe ${type} to see its schema.`
+`a value in the payload was refused. Call describe ${type} to see its schema.`
 ```
 
-A length, range, format, multiple or whole number that zod checks itself is about a value. An enum, literal or template
-literal mismatch and a tuple of the wrong length are about the shape. A refinement is taken to be
-about the shape unless its author marks it ([`machines.md`](./machines.md#a-refinement-says-when-it-is-about-a-value)).
+A length, range, format, multiple or whole number that zod checks itself is about a value. An issue for a missing, wrongly
+typed or unrecognized field is not, nor is an enum, literal or template literal mismatch. A refinement counts as about a
+value only when its author marks it ([`machines.md`](./machines.md#a-refinement-says-when-it-is-about-a-value)).
 
 **`refused`** and **`action-failed`** carry the thrown message, so a `RejectedEvent` should say what to do instead.
 After `action-failed` the same event can be sent again. One refused for a reused id is refused again until that

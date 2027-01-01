@@ -110,7 +110,7 @@ export type RejectionDetail = {
       message?: string
     }
   | {
-      /** `invalid-payload` only: every issue is about a value in a well-shaped payload, so `schema` is pointed at and not printed (ADR-0021). */
+      /** `invalid-payload` only: every issue is about a value, so `schema` is pointed at and not printed (ADR-0021). */
       valueOnly: true
       /** That a value was refused, and how to see the schema. */
       message: string
@@ -301,7 +301,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     const schema = contractOf(enabled, before.context)
     const validated = validatePayload(schema, payload)
     if (!validated.ok) {
-      const valueRefused: RejectionDetail = validated.valueOnly ? { valueOnly: true, message: `the payload has the right shape, but a value in it was refused. Call describe ${type} to see its schema.` } : {}
+      const valueRefused: RejectionDetail = validated.valueOnly ? { valueOnly: true, message: `a value in the payload was refused. Call describe ${type} to see its schema.` } : {}
       return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema), ...valueRefused })
     }
 

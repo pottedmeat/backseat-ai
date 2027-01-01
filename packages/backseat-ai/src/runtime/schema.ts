@@ -29,13 +29,13 @@ export function mergeSchemas(target?: AnyObjectSchema, transition?: AnyObjectSch
   return target ?? transition ?? z.object({})
 }
 
-/** Zod's own checks on the value of a field that is there and rightly typed. An enum or literal mismatch is not one: its values are its type. */
+/** Zod's own length, range, format and multiple checks. An enum or literal mismatch is not one: its values are its type. */
 const VALUE_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_multiple_of'])
 
 /**
- * Whether an issue is about a value in a well-shaped payload rather than its shape. A refinement can report either, an
- * unknown field included, so one counts as about a value only when its author says so with `params: { refuses: 'value' }`. An
- * issue of any other code is taken as shape, which prints the schema (ADR-0021).
+ * Whether an issue is about a value rather than a field or its type. A refinement can report either, an unknown field
+ * included, so one counts as about a value only when its author says so with `params: { refuses: 'value' }`. An issue of
+ * any other code prints the schema (ADR-0021).
  */
 function isAboutValue(issue: z.core.$ZodIssue): boolean {
   // A fraction sent for an integer: zod calls it a type, but the field holds a number.
@@ -45,68 +45,7 @@ function isAboutValue(issue: z.core.$ZodIssue): boolean {
   return VALUE_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.refuses === 'value')
 }
 
-/**
- * Whether a value has the structure its schema declares, at any depth: no undeclared field, which a plain object schema
- * drops without an issue, and no tuple of the wrong length, which zod reports under the same codes as an array's length
- * check. Nor a coerced field missing or wrongly typed, which zod converts first and may then report as a length or range.
- * An object or array under a schema type not named here can't be judged, so it counts as misshapen.
- */
-function hasShape(schema: z.core.$ZodType, value: unknown): boolean {
-  const { def } = (schema as z.core.$ZodTypes)._zod
-  if ('coerce' in def && def.coerce) return typeof value === def.type
-  switch (def.type) {
-    case 'object':
-      return isRecord(value) && Object.entries(def.shape).every(([key, field]) => holds(value, key, field)) && Object.entries(value).every(([key, held]) => (Object.hasOwn(def.shape, key) ? hasShape(def.shape[key]!, held) : def.catchall !== undefined && hasShape(def.catchall, held)))
-    case 'record':
-      // An enum's keys are each asked for, as an object's fields are, unless the record is partial.
-      return isRecord(value) && [...((!def.partial && def.keyType._zod.values) || [])].every((key) => holds(value, key as PropertyKey, def.valueType)) && Object.values(value).every((held) => hasShape(def.valueType, held))
-    case 'array':
-      return Array.isArray(value) && value.every((item) => hasShape(def.element, item))
-    case 'tuple':
-      return (
-        Array.isArray(value) &&
-        def.items.every((item, i) => (i < value.length ? hasShape(item, value[i]) : item._zod.optin !== undefined)) &&
-        value.slice(def.items.length).every((item) => def.rest && hasShape(def.rest, item))
-      )
-    case 'union': {
-      // Zod keeps the first option that parses. When none does, only an option the value could be: another variant would
-      // vouch for a field zod drops from this one.
-      const taken = def.options.find((option) => z.safeParse(option, value).success)
-      return taken ? hasShape(taken, value) : def.options.some((option) => couldBe(option, value))
-    }
-    case 'catch':
-      // Zod replaces a value of the wrong type without an issue, so it is looked for here.
-      return value === undefined || couldBe(def.innerType, value)
-    case 'optional':
-    case 'nullable':
-    case 'nonoptional':
-    case 'default':
-    case 'prefault':
-    case 'readonly':
-      return value === undefined || (value === null && def.type === 'nullable') || hasShape(def.innerType, value)
-    case 'pipe':
-      // A second schema, as `z.preprocess` has, may drop unsaid what the first let through. A `.transform()` is only handed it.
-      return def.out._zod.def.type === 'transform' && hasShape(def.in, value)
-    case 'lazy':
-      return hasShape(def.getter(), value)
-    case 'any':
-    case 'unknown':
-    case 'custom':
-      return true
-    default:
-      return typeof value !== 'object' || value === null
-  }
-}
-
-/** Whether a key is there, or its schema lets it be left off. */
-const holds = (held: object, key: PropertyKey, field: z.core.$ZodType): boolean => Object.hasOwn(held, key) || field._zod.optin !== undefined
-
-/** Whether a value is what the schema asks for but for what it holds: every issue zod raises is about a value, and nothing is dropped unsaid. */
-const couldBe = (schema: z.core.$ZodType, value: unknown): boolean => (z.safeParse(schema, value).error?.issues ?? []).every(isAboutValue) && hasShape(schema, value)
-
-export const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** `valueOnly` is set when the payload has the schema's shape and every issue is about a value in it. */
+/** `valueOnly` is set when every issue is about a value. */
 export function validatePayload(
   schema: AnyObjectSchema,
   payload: unknown,
@@ -115,7 +54,7 @@ export function validatePayload(
   if (result.success) return { ok: true, data: result.data as Record<string, unknown> }
   return {
     ok: false,
-    valueOnly: result.error.issues.every(isAboutValue) && hasShape(schema, payload),
+    valueOnly: result.error.issues.every(isAboutValue),
     issues: result.error.issues.map((issue) => ({
       path: issue.path.map(String).join('.'),
       // A literal mismatch (a stale value against a context-derived schema) names what arrived beside what was expected.

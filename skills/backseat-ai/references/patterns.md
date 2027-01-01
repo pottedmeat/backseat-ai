@@ -183,9 +183,9 @@ names what's missing, and a `.describe()` built from context.
 **Why.** A derived contract narrows to the moment: each round must report every check the run has named so far. The
 contract is exactly as wide as the field it reads. If a later round replaced that field, it could name fewer checks,
 leave a red one off, and close green over it. So the field only grows. The refinement names which checks are missing,
-because a refusal's message is what the agent acts on. Its `params: { refuses: 'value' }` says the payload's shape was
-right, so the refusal does not print the schema again (`machines.md` § `schema`). At build time the field is empty,
-so the schema has to read sensibly with nothing named yet.
+because a refusal's message is what the agent acts on. Its `params: { refuses: 'value' }` marks it as about a
+value, so the refusal does not print the schema again (`machines.md` § `schema`). At build time the field is empty, so
+the schema has to read sensibly with nothing named yet.
 
 ```ts demos/pr-review/pr-review.ts
 .superRefine((payload, ctx) => {

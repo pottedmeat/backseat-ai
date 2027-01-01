@@ -17,7 +17,6 @@
  *   improvement.
  */
 import type { Description, Rejection, Summary } from './runtime.js'
-import { isRecord } from './schema.js'
 
 /** The pre-actor surface as `cli.ts` builds it: what the tool fronts and how to start. */
 export type Usage = {
@@ -88,9 +87,10 @@ export function renderSummary(summary: Summary, opts: RenderOptions = {}): strin
 }
 
 /**
- * A rejection: the news, then the arrival document under it. `pending-children` and `refused` already carry a
- * sentence the runtime generated for exactly this moment, so it is used as written rather than restated; the rest
- * name what failed. Every one opens on the same word, which is what the drive protocol now points at.
+ * A rejection: the news, then the arrival document under it. `pending-children`, `refused` and a `valueOnly`
+ * `invalid-payload` already carry a sentence the runtime generated for exactly this moment, so it is used as written
+ * rather than restated; the rest name what failed. Every one opens on the same word, which is what the drive protocol
+ * now points at.
  */
 export function renderRejection(rejection: Rejection, opts: Pick<RenderOptions, 'bin'> = {}): string {
   const blocks: string[] = [`Rejected: ${headline(rejection)}`]
@@ -274,6 +274,7 @@ const describedAs = (heading: string, description?: string) => (description ? `$
 export const fieldLabel = (key: string, value: unknown): string => `- ${key}: ${typeName(value)}`
 const typeName = (value: unknown): string => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value)
 const fieldValue = (value: unknown): string => (typeof value === 'object' && value !== null ? fence('json', JSON.stringify(value, null, 2)) : String(value))
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
  * An object `data` prints as fields, one label and its value each, a blank line between them; the fields are the

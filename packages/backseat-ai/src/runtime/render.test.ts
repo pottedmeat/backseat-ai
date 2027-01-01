@@ -234,11 +234,11 @@ describe('rejection', () => {
     expect(text).toContain('The actor has not moved.')
   })
 
-  it('names a refused value and points at describe, without the schema, when the shape was right', () => {
-    // The schema tells a driver nothing about a value refused on a payload of the right shape. The first line has to say
-    // which refusal it is, or the driver goes looking for a wrong field name (ADR-0021).
-    const text = render(rejection({ targets: [], valueOnly: true, message: 'the payload has the right shape, but a value in it was refused. Call describe plan.submit to see its schema.', issues: [{ path: 'queries', message: 'not reported: "lint"' }], schema: '{\n  queries: string[]\n}' }))
-    expect(lines(text).slice(0, 5)).toEqual(['Rejected: the payload has the right shape, but a value in it was refused. Call describe plan.submit to see its schema.', '', '- `queries`: not reported: "lint"', '', 'The actor has not moved.'])
+  it('names a refused value and points at describe, without the schema, when every issue is about a value', () => {
+    // The issue already says what was wrong with the value, and reprinting the schema spends the driver's context. The
+    // first line has to say where the schema is, or a driver that needs it cannot find it (ADR-0021).
+    const text = render(rejection({ targets: [], valueOnly: true, message: 'a value in the payload was refused. Call describe plan.submit to see its schema.', issues: [{ path: 'queries', message: 'not reported: "lint"' }], schema: '{\n  queries: string[]\n}' }))
+    expect(lines(text).slice(0, 5)).toEqual(['Rejected: a value in the payload was refused. Call describe plan.submit to see its schema.', '', '- `queries`: not reported: "lint"', '', 'The actor has not moved.'])
     expect(text).not.toContain('string[]')
   })
 
