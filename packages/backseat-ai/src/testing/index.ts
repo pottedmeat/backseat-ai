@@ -3,7 +3,7 @@
 // print them. Not a front for real work: the trace, the lock and the pin are the bin's, so a run made here has none
 // (ADR-0020).
 export { createRuntime } from '../runtime/runtime.js'
-export type { Description, Pending, Rejection, RejectReason, Runtime, RuntimeOptions, Summary, Traced } from '../runtime/runtime.js'
+export type { Description, Pending, Rejection, RejectionDetail, RejectReason, Runtime, RuntimeOptions, Summary, Traced } from '../runtime/runtime.js'
 export { memoryStore } from '../runtime/registry.js'
 export type { Store, StoredActor } from '../runtime/registry.js'
 export { fileStore } from '../runtime/file-store.js'
