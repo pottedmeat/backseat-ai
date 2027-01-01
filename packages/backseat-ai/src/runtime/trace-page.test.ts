@@ -27,6 +27,18 @@ describe('the trace page', () => {
     expect(PAGE).not.toContain('JSON.parse(argv[3])')
   })
 
+  it('says a schema was not shown to the driver when the refusal was only about a value', () => {
+    // The record keeps the schema on every invalid payload, but the driver of a `valueOnly` one was not sent it
+    // (ADR-0021), so a page that printed it unlabelled showed a reader something the driver never saw.
+    expect(PAGE).toContain("(r.valueOnly ? '<div class=\"lbl\" style=\"margin-top:8px\">schema, not shown to the driver</div>' : '')")
+  })
+
+  it('calls the whole response recorded, not printed', () => {
+    // It is the structured response, which on a `valueOnly` refusal holds a schema the driver was not sent (ADR-0021).
+    expect(PAGE).toContain("row('recorded', '<details><summary>the response as recorded ")
+    expect(PAGE).not.toContain('the response as printed')
+  })
+
   it('embeds a payload that holds $ patterns exactly as sent', () => {
     // Agents send shell text, and `String.replace` with a string reads `$'`, `$&`, `` $` `` and `$$` in it as
     // replacement patterns: the page then showed a payload the agent never sent, or failed to parse at all.

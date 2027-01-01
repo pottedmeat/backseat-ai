@@ -29,14 +29,32 @@ export function mergeSchemas(target?: AnyObjectSchema, transition?: AnyObjectSch
   return target ?? transition ?? z.object({})
 }
 
+/** Zod's own length, range, format and multiple checks. An enum or literal mismatch is not one: its values are its type. */
+const VALUE_CODES = new Set(['too_small', 'too_big', 'invalid_format', 'not_multiple_of'])
+
+/**
+ * Whether an issue is about a value rather than a field or its type. A refinement can report either, an unknown field
+ * included, so its `custom` issue counts as about a value only when its author says so with `params: { refuses: 'value' }`.
+ * One it adds under a code of zod's own is judged as zod's is. An issue of any other code prints the schema (ADR-0021).
+ */
+function isAboutValue(issue: z.core.$ZodIssue): boolean {
+  // A fraction sent for an integer: zod calls it a type, but the field holds a number.
+  if (issue.code === 'invalid_type') return issue.expected === 'int'
+  // A template literal is a type, as a literal is, and zod's message for a mismatch does not say what was expected.
+  if (issue.code === 'invalid_format' && issue.format === 'template_literal') return false
+  return VALUE_CODES.has(issue.code) || (issue.code === 'custom' && issue.params?.refuses === 'value')
+}
+
+/** `valueOnly` is set when every issue is about a value. */
 export function validatePayload(
   schema: AnyObjectSchema,
   payload: unknown,
-): { ok: true; data: Record<string, unknown> } | { ok: false; issues: PayloadIssue[] } {
+): { ok: true; data: Record<string, unknown> } | { ok: false; issues: PayloadIssue[]; valueOnly: boolean } {
   const result = schema.safeParse(payload, { reportInput: true })
   if (result.success) return { ok: true, data: result.data as Record<string, unknown> }
   return {
     ok: false,
+    valueOnly: result.error.issues.every(isAboutValue),
     issues: result.error.issues.map((issue) => ({
       path: issue.path.map(String).join('.'),
       // A literal mismatch (a stale value against a context-derived schema) names what arrived beside what was expected.

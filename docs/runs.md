@@ -121,7 +121,7 @@ The recorded run's record ends:
 ### The trace
 
 `trace.jsonl` holds one JSON line per call, appended under its own lock so two calls finishing at once can't interleave.
-It records what the agent did and what it was shown, never XState's internal traffic. The runtime writes it, never an
+It records what the agent did and what came back, never XState's internal traffic. The runtime writes it, never an
 agent.
 
 ```ts packages/backseat-ai/src/runtime/trace.ts
@@ -153,7 +153,7 @@ export type TraceEntry = {
   /** The actor the call touched: the argument for actor commands, the new id for `create`. */
   actorId?: string
   exitCode: 0 | 1 | 2
-  /** Exactly what was printed: the response on 0 and 2, the `{ error }` on 1, `{ error, usage }` for a usage error. */
+  /** The structured response on 0 and 2, the `{ error }` on 1, `{ error, usage }` for a usage error. */
   response: unknown
 }
 ```

@@ -759,7 +759,7 @@ Four rounds at most: the candidates have to be found first, then each examined i
   …
 },</pre></figure></details>
     <div><p class="eyebrow"><b>the agent sees</b> · the worker's finding, refused on a source that is gone</p>
-    <!-- STAGED: not from run 1. Real output of finding.submit refused on a gone source, driven in a scratch state dir on 2026-11-07, with the actor id set to run 1's task-1-3. Run 1 (1b36b700…) has no such refusal. Gone source: https://mdc.mo.gov/events/kids-fishing-day-shepherd-hills-hatchery-2019, curl HEAD 404 and GET 404; the effect's check is HEAD, confirmed by GET on a 404 or 410. -->
+    <!-- STAGED: not from run 1. Real output of finding.submit refused on a gone source, driven in a scratch state dir on 2026-11-07, with the actor id set to run 1's task-1-3; the list of named moves since edited to the form 0.1.4 prints. Run 1 (1b36b700…) has no such refusal. Gone source: https://mdc.mo.gov/events/kids-fishing-day-shepherd-hills-hatchery-2019, curl HEAD 404 and GET 404; the effect's check is HEAD, confirmed by GET on a 404 or 410. -->
     <figure class="capture">
       <div class="sign">
         <div class="io sent"><span class="tag">the agent sends</span><pre class="cmdline"><span class="cmd">$ node cli.ts --drive send 1b36b700…/task-1-3 finding.submit -</span></pre><pre class="payload">{
@@ -781,8 +781,7 @@ Conclude on `data.subQuestion`: write the finding, say that nothing supports an 
 
 Offered — each shown in full on an earlier response in this state; call describe &lt;event&gt; to see one whole:
 
-- finding.submit → complete
-- finding.empty → complete
+- finding.submit, finding.empty → complete
 - search.resume → searching
 
 <span class="foot">---

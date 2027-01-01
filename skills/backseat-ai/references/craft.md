@@ -192,7 +192,8 @@ move leaves an agent with nowhere to put a sincere belief, the machine needs ano
 A schema derived from context is a third way, for a value rather than a move: the move stays offered, and its contract
 accepts only what the context allows (`machines.md` § `schema`). The agent sees the narrowed contract before it sends.
 A payload outside it is refused as `invalid-payload` with zod's message, which says only what was expected, so
-`.describe()` the narrowed field with why.
+`.describe()` the narrowed field with why. A refused enum or literal prints the schema, and the description with it. A
+refused limit, such as a `.max()` read from context, does not, so give that check its own message too.
 
 **Smell.** A refusal that tests only context, a refusal message that only says no, or instructions that announce a
 move another state hides.

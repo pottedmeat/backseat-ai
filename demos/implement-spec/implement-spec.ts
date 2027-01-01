@@ -1,7 +1,7 @@
 import { assign, type AnyActorRef, type AnyMachineSnapshot } from 'xstate'
 import { z } from 'zod'
 import { backseat, collectChildren, RejectedEvent, type Collection } from 'backseat-ai'
-import { exploration, implementer, merger, type ExplorationReport, type ImplementerReport, type MergeReport } from './subagents.ts'
+import { commit, exploration, implementer, merger, type ExplorationReport, type ImplementerReport, type MergeReport } from './subagents.ts'
 
 // ---- the lead: read the task graph, work its frontier, merge, review, close out ------------------------------------
 //
@@ -93,7 +93,7 @@ const graphFaults = (tickets: Array<{ id: string; blockedBy: string[] }>): strin
     if (still.length === open.length) break
     open = still
   }
-  if (open.length) faults.push(`these tickets are in a cycle of blocking relationships, or are blocked by one, so none of them could ever be ready to be grabbed: ${quoted(open)}.`)
+  if (open.length) faults.push(`these tickets are in a cycle of blocking relationships, or are blocked by one, so none of them could ever be ready to be grabbed: ${quoted(open)}. Correct \`blockedBy\` so that no ticket waits on itself through another.`)
   return faults
 }
 
@@ -214,7 +214,7 @@ const oneOf = (ids: string[], what: string) => z.object({ ticket: (ids.length ? 
 /** Every name the context holds must be among those sent, and the refusal says which are not. */
 const namingEvery = (field: string, names: string[], left: string, fix: string) => (payload: Record<string, string[]>, ctx: z.RefinementCtx) => {
   const missing = names.filter((name) => !payload[field]?.includes(name))
-  if (missing.length) ctx.addIssue({ code: 'custom', path: [field], message: `${left}: ${quoted(missing)}. ${fix}` })
+  if (missing.length) ctx.addIssue({ code: 'custom', path: [field], message: `${left}: ${quoted(missing)}. ${fix}`, params: { refuses: 'value' } })
 }
 
 // Step 3's draft PR, in the skill's own words, less the step number the lead is never shown.
@@ -292,7 +292,7 @@ export const implementSpec = createMachine({
                 .min(1),
             })
             .superRefine((payload, ctx) => {
-              for (const message of graphFaults(payload.tickets)) ctx.addIssue({ code: 'custom', path: ['tickets'], message })
+              for (const message of graphFaults(payload.tickets)) ctx.addIssue({ code: 'custom', path: ['tickets'], message, params: { refuses: 'value' } })
             }),
           actions: assign({
             spec: ({ event }) => event.spec,
@@ -593,7 +593,7 @@ export const implementSpec = createMachine({
           target: 'closing',
           description: 'The code review raised no issues.',
           // Stated, not stored: the commit is the artefact that says the review ran on the integration branch.
-          schema: z.object({ tip: z.string().min(7).describe('the integration branch commit the code review ran on') }),
+          schema: z.object({ tip: commit('the integration branch commit the code review ran on') }),
         },
       },
     },

@@ -106,7 +106,7 @@ One invocation of the agent-facing tool against a run: its arguments, its exit c
 _Avoid_: Request, invocation, command (that names what a call runs)
 
 **Trace**:
-The tool's own log of every invocation against a run directory: each call's arguments, its exit code, and the response it printed. Written by the runtime, never by an agent. Records that a call happened, the payload a `send` supplied (stdin included), and what came back.
+The tool's own log of every invocation against a run directory: each call's arguments, its exit code, and its structured response. Written by the runtime, never by an agent. Records that a call happened, the payload a `send` supplied (stdin included), and what came back.
 _Avoid_: Log, audit log, history, transcript
 
 **Journey**:

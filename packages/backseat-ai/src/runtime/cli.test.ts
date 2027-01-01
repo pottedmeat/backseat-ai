@@ -373,7 +373,7 @@ describe('disclosure', () => {
 })
 
 describe('trace', () => {
-  it('records every call as the agent saw it, in one file per state directory, and leaves the brief unaware of it', async () => {
+  it('records every call, in one file per state directory, and leaves the brief unaware of it', async () => {
     await invoke([])
     expect(last().commands.trace).toBeUndefined() // harness-facing, never advertised
     await startRun()
@@ -421,6 +421,13 @@ describe('trace', () => {
     expect(out.at(-1)).not.toContain('moved')
   })
 
+  it('keeps the schema of a refusal about a value, which the driver was not shown', async () => {
+    // Whoever reads the run later needs the contract the payload was checked against (ADR-0021).
+    await invoke(['create', 'lead'])
+    await invoke(['send', 'r1', 'brief.submit', '{"question":"x"}'])
+    expect(last()).toMatchObject({ reason: 'invalid-payload', valueOnly: true, schema: expect.stringContaining('question: string') })
+    expect(out.at(-1)).not.toContain('The schema for this event:')
+  })
 })
 
 describe('journey', () => {

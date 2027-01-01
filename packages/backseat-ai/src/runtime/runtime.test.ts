@@ -2,6 +2,8 @@ import { assign, fromPromise, setup, spawnChild } from 'xstate'
 import { z } from 'zod'
 import { describe, expect, it } from 'vitest'
 import { agentTracking, checkInstructionData, createRuntime, dataNames, driveProtocol, memoryStore, renderSchema, validateMachine } from './index.js'
+import { render } from './render.js'
+import { validatePayload } from './schema.js'
 import type { AgentMeta, AgentTrackingContext, AgentTrackingEvent, Description, Rejection, Summary, Visit } from './index.js'
 
 // A miniature of the deep-research shape: a lead that briefs, plans, spawns one worker per item off a queue,
@@ -543,6 +545,52 @@ describe('send', () => {
     expect(rejected.state[0]?.id).toBe('briefing')
   })
 
+  it('prints the schema unless every issue is about a value, and keeps it on the record either way', async () => {
+    // The driver needs the schema to fix a field and not to fix a value (ADR-0021). Anything not known to be about a
+    // value prints it: a schema printed needlessly costs characters, one withheld leaves the driver guessing.
+    const schema = z
+      .object({ id: z.string().min(2), kind: z.enum(['a', 'b']).optional(), note: z.string().optional() })
+      .superRefine((payload, ctx) => {
+        if (payload.id === 'stale') ctx.addIssue({ code: 'custom', path: ['id'], message: 'stale is closed', params: { refuses: 'value' } })
+        if (payload.id === 'plain') ctx.addIssue({ code: 'custom', path: ['id'], message: 'unknown-field: "x"' })
+        if (payload.id === 'both') {
+          ctx.addIssue({ code: 'custom', path: ['id'], message: 'closed', params: { refuses: 'value' } })
+          ctx.addIssue({ code: 'custom', path: ['note'], message: 'owed' })
+        }
+      })
+    const machine = setup({ types: { context: {} as { agent: AgentTrackingContext }, events: {} as AgentTrackingEvent | { type: 'record' }, meta: {} as AgentMeta } }).createMachine({
+      id: 'm',
+      description: 'M.',
+      context: { ...agentTracking.context },
+      on: { ...agentTracking.on },
+      initial: 'a',
+      states: { a: { description: 'A.', on: { record: { target: 'b', meta: { schema } } } }, b: { type: 'final', description: 'B.' } },
+    })
+    const rt = createRuntime({ machines: { m: machine }, createId: () => 'm1' })
+    await rt.create('m')
+    const refuse = async (payload: Record<string, unknown>) => {
+      const rejected = asRejection(await rt.send('m1', { type: 'record', ...payload }))
+      expect(rejected.reason).toBe('invalid-payload')
+      expect(rejected.schema).toBe(renderSchema(schema))
+      return { valueOnly: rejected.valueOnly, printed: render(rejected).includes('The schema for this event:') }
+    }
+    const value = { valueOnly: true, printed: false }
+    const other = { valueOnly: undefined, printed: true }
+    // A length zod checks itself, and a refinement whose author marked it.
+    expect(await refuse({ id: 'x' })).toEqual(value)
+    expect(await refuse({ id: 'stale' })).toEqual(value)
+    // Missing, wrongly typed, outside an enum.
+    expect(await refuse({})).toEqual(other)
+    expect(await refuse({ id: 3 })).toEqual(other)
+    expect(await refuse({ id: 'ok', kind: 'c' })).toEqual(other)
+    // A refinement that does not say may be reporting an unknown field; one such issue is enough.
+    expect(await refuse({ id: 'plain' })).toEqual(other)
+    expect(await refuse({ id: 'both' })).toEqual(other)
+    // Zod drops a misnamed field without an issue, so the message must not vouch for the rest of the payload.
+    expect(await refuse({ id: 'stale', notes: 'n' })).toEqual(value)
+    expect(asRejection(await rt.send('m1', { type: 'record', id: 'stale' })).message).toBe('a value in the payload was refused. Call describe record to see its schema.')
+  })
+
   it('rejects unknown events before they reach the actor at all', async () => {
     const rt = runtime()
     await rt.create('lead')
@@ -597,6 +645,46 @@ describe('send', () => {
     expect(done.targets).toEqual([])
     expect('output' in done).toBe(false)
     expect(asRejection(await rt.send('r1', { type: 'finish' })).reason).toBe('actor-done')
+  })
+})
+
+describe('payload validation', () => {
+  it('takes an unknown field a strict schema refuses as needing the schema', () => {
+    // Zod names only the field it did not recognize; the right name is in the schema (ADR-0021).
+    expect(validatePayload(z.strictObject({ id: z.string().min(2) }), { id: 'x', extra: 1 })).toMatchObject({ ok: false, valueOnly: false })
+  })
+
+  it("takes zod's own length, range and multiple checks as about a value, since the message gives the limit", () => {
+    // A schema reprinted beside a limit the driver was just told spends its context on nothing new (ADR-0021).
+    const fields: Array<[z.ZodType, unknown]> = [[z.string().max(2), 'long'], [z.array(z.string()).min(2), ['s']], [z.number().min(5), 3], [z.number().multipleOf(5), 3]]
+    for (const [field, value] of fields) expect(validatePayload(z.object({ field }), { field: value })).toMatchObject({ ok: false, valueOnly: true })
+  })
+
+  it('takes a fraction where a whole number is asked as about a value, though zod calls it a type', () => {
+    // The field is there and holds a number, and the message says which kind; the schema would add nothing (ADR-0021).
+    const count = z.object({ count: z.number().int() })
+    expect(validatePayload(count, { count: 1.5 })).toMatchObject({ ok: false, valueOnly: true })
+    expect(validatePayload(count, { count: 'one' })).toMatchObject({ ok: false, valueOnly: false })
+  })
+
+  it('takes a template literal mismatch as needing the schema, though zod calls it a format', () => {
+    // Zod says only "Invalid input", so without the schema the driver is never told what to send (ADR-0021).
+    const template = z.object({ ref: z.templateLiteral(['PR-', z.number()]) })
+    expect(validatePayload(template, { ref: '12' })).toMatchObject({ ok: false, valueOnly: false })
+    // A pattern's message names the pattern, so it stays about a value.
+    const pattern = z.object({ ref: z.string().regex(/^PR-\d+$/) })
+    expect(validatePayload(pattern, { ref: '12' })).toMatchObject({ ok: false, valueOnly: true })
+  })
+
+  it('takes any other issue as needing the schema, a custom one marked with anything but `value` included', () => {
+    // Only an issue known to be about a value may hide the schema; one wrongly hidden leaves the driver guessing (ADR-0021).
+    const fields: Array<[z.ZodType, unknown]> = [
+      [z.union([z.string(), z.number()]), true],
+      [z.record(z.string().min(3), z.number()), { a: 1 }],
+      [z.map(z.object({ a: z.string() }), z.number()), new Map([[{ a: 'x' }, 'n']])],
+      [z.string().refine(() => false, { params: { refuses: 'field' } }), 'x'],
+    ]
+    for (const [field, value] of fields) expect(validatePayload(z.object({ field }), { field: value })).toMatchObject({ ok: false, valueOnly: false })
   })
 })
 

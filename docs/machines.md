@@ -200,11 +200,46 @@ work that depends on it: a plan before the edits, or the gaps before another rou
 and keeps nothing. Add an `assign` only when something later reads the field
 ([`style.md`](./style.md#store-nothing-unread)).
 
+### Which checks are about a value
+
+A refused payload is answered with its schema, unless every issue is about a value
+([`driving.md`](./driving.md#rejections)). Backseat can't tell which a refinement checks, since one may report an unknown
+or missing field, so it prints the schema. Mark an issue about a value with `params: { refuses: 'value' }`:
+
+```ts demos/pr-review/pr-review.ts
+ctx.addIssue({
+  code: 'custom',
+  path: ['checks'],
+  message: `not reported: ${missing.map((name) => `"${name}"`).join(', ')}. Report every check named in this run, passed or not.`,
+  params: { refuses: 'value' },
+})
+```
+
+`.refine` takes the same `params` beside its `message`. Only a `custom` issue is read for the mark: one that a
+`superRefine` adds under a code of zod's own, such as `too_small`, is treated as zod's own check, so use `custom` for a
+missing or unknown field. The schema is left out only when every issue is about a value,
+so one unmarked issue brings it back. The message of a marked issue is then all the driver is told, so it has to say
+what to send instead. Mark a check when the driver can fix the payload from its message alone, as when a list leaves out
+a name the message gives. Leave it unmarked when the driver would need the schema: a field that is missing, unknown or
+wrongly typed.
+
+Zod's own length, range, format, multiple and whole number checks are about a value and need no mark. Zod's message gives
+the limit, the pattern or only the format's name (`Invalid ISO date`), and when the schema is left out, so is the field's
+`.describe()`. Where the limit doesn't explain itself, give the check a message:
+`z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`.
+A `z.stringFormat` always needs one, as its third argument: zod says only `Invalid` and the format's name.
+So does a built-in format narrowed by an option, such as `z.url({ hostname })`, `z.url({ protocol })` or
+`z.email({ pattern })`, as `error` beside the option: zod says only `Invalid URL` or
+`Invalid email address`, even of a valid URL on another host.
+
+An issue for a missing, wrongly typed or unrecognized field is not about a value, so it prints the schema. So does an
+enum, literal or template literal mismatch.
+
 ## `effect`
 
 The tool call the transition exists to make: a read or a write the machine owns, made through a transition instead of
 beside the machine. The refusals the agent already gets then cover it. A call in the wrong state is `not-enabled`, a
-call with a bad payload is `invalid-payload` with the schema shown, and the trace is the call log
+call with a bad payload is `invalid-payload`, and the trace is the call log
 ([ADR-0011](./adr/0011-a-transition-may-run-the-tool-it-guards.md)).
 
 ```ts packages/backseat-ai/src/compiler/machine.ts

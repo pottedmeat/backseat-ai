@@ -95,16 +95,27 @@ export type RejectReason = 'unknown-event' | 'not-enabled' | 'invalid-payload' |
 /** One spawn site a `settled` transition still waits on, with the qualified ids of the children pending there. */
 export type Pending = SettledSite & { children: string[] }
 
-export type Rejection = Summary & {
-  rejected: true
-  reason: RejectReason
+export type Rejection = Summary & { rejected: true; reason: RejectReason } & RejectionDetail
+
+/** What a rejection carries beyond its reason. */
+export type RejectionDetail = {
   issues?: PayloadIssue[]
   schema?: string
-  /** `refused`: what the implementation that refused the event said to do instead. `pending-children`: what must settle, then send again. */
-  message?: string
   /** `pending-children` only. */
   pending?: Pending[]
-}
+} & (
+  | {
+      valueOnly?: undefined
+      /** `refused`: what the implementation that refused the event said to do instead. `pending-children`: what must settle, then send again. */
+      message?: string
+    }
+  | {
+      /** `invalid-payload` only: every issue is about a value, so `schema` is pointed at and not printed (ADR-0021). */
+      valueOnly: true
+      /** That a value was refused, and how to see the schema. */
+      message: string
+    }
+)
 
 /**
  * `describe <actorId> <event>`: that one move and nothing else — its destination, its description and its schema. The
@@ -269,7 +280,7 @@ export function createRuntime(options: RuntimeOptions): Runtime {
 
   const sendTraced = async (actorId: string, event: { type: string; [key: string]: unknown }): Promise<Traced<Summary | Rejection>> => {
     let res = await registry.resolve(actorId)
-    const reject = async (reason: RejectReason, extra: Partial<Rejection> = {}): Promise<Traced<Rejection>> => {
+    const reject = async (reason: RejectReason, extra: RejectionDetail = {}): Promise<Traced<Rejection>> => {
       const summary = await present(res)
       await registry.persist(res.rootId)
       return { response: { ...summary, rejected: true, reason, ...extra }, moved: [], warnings: [] }
@@ -289,7 +300,10 @@ export function createRuntime(options: RuntimeOptions): Runtime {
 
     const schema = contractOf(enabled, before.context)
     const validated = validatePayload(schema, payload)
-    if (!validated.ok) return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema) })
+    if (!validated.ok) {
+      const valueOnlyDetail: RejectionDetail = validated.valueOnly ? { valueOnly: true, message: `a value in the payload was refused. Call describe ${type} to see its schema.` } : {}
+      return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema), ...valueOnlyDetail })
+    }
 
     const full: { type: string; [key: string]: unknown } = { type, ...validated.data }
     if (selectTransitions(before, full).length === 0) return reject('transition-not-taken')

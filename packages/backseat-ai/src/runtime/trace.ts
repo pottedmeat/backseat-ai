@@ -5,8 +5,8 @@ import { PAGE } from './trace-page.js'
 import type { Moved } from './runtime.js'
 
 /**
- * One CLI invocation, as the agent saw it. Harness-facing, like `output`: the trace records what the agent did and
- * what it was shown, never XState's internal traffic; the Summary already carries the landing state and the
+ * One CLI invocation. Harness-facing, like `output`: the trace records what the agent did and
+ * what came back, never XState's internal traffic; the Summary already carries the landing state and the
  * transitions offered next, which is what a reader of the run needs.
  */
 export type TraceEntry = {
@@ -37,7 +37,7 @@ export type TraceEntry = {
   /** The actor the call touched: the argument for actor commands, the new id for `create`. */
   actorId?: string
   exitCode: 0 | 1 | 2
-  /** Exactly what was printed: the response on 0 and 2, the `{ error }` on 1, `{ error, usage }` for a usage error. */
+  /** The structured response on 0 and 2, the `{ error }` on 1, `{ error, usage }` for a usage error. */
   response: unknown
 }
 

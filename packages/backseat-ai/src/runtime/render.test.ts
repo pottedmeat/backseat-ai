@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fieldLabel, render, renderError, renderSummary } from './render.js'
 import type { Usage } from './render.js'
 import { driveProtocol } from './protocol.js'
-import type { Description, Rejection, Summary } from './runtime.js'
+import type { Description, Rejection, RejectionDetail, RejectReason, Summary } from './runtime.js'
 
 /**
  * What a driver actually reads. `cli.test.ts` asserts the object the trace keeps; this file asserts the text, and the
@@ -134,6 +134,23 @@ describe('arrival', () => {
     expect(refused).toContain('- vet.record → vetted')
   })
 
+  it('groups the named moves by where they lead, one line per target, so a move gone or new still shows', () => {
+    // One line per move, repeating its target, was 14% of what a project's drivers read (ADR-0016). Grouping must
+    // drop only the repeats: every offered move is still named, beside the state it leads to.
+    const reads = Array.from({ length: 30 }, (_, i) => `source.read${i}`)
+    const offering = (types: string[]) =>
+      render({
+        ...arrival,
+        targets: [
+          { id: 'briefing', description: '', events: types.map((type) => ({ type, listed: true as const })) },
+          { id: 'planning', description: 'Known.', events: [{ type: 'brief.submit', listed: true }, { type: 'brief.skip', listed: true }] },
+        ],
+      })
+    expect(offering(reads)).toContain(`:\n\n- ${reads.join(', ')} → briefing\n- brief.submit, brief.skip → planning\n\n---`)
+    expect(offering(reads.slice(1))).not.toContain('source.read0,')
+    expect(offering([...reads, 'source.open'])).toContain('source.read29, source.open → briefing')
+  })
+
   it('says so plainly when nothing can be sent, and why when a move is waiting on subagents', () => {
     // "Nothing." read as a dead end under instructions and a refusal that both say the move comes once the children
     // are back; the wait is named, the held-back move is not (ADR-0008).
@@ -205,7 +222,7 @@ describe('arrival', () => {
 })
 
 describe('rejection', () => {
-  const rejection = (extra: Partial<Rejection>): Rejection => ({ ...arrival, rejected: true, reason: 'invalid-payload', ...extra })
+  const rejection = (extra: Partial<Summary> & { reason?: RejectReason } & RejectionDetail): Rejection => ({ ...arrival, rejected: true, reason: 'invalid-payload', ...extra })
 
   it('says what went wrong on the first line, which is the whole point of the change', () => {
     // Run 2's only rejection put `"reason": "invalid-payload"` on line 40 of a 1,889-byte document, under the
@@ -215,6 +232,14 @@ describe('rejection', () => {
     expect(lines(text)[2]).toBe('- `queries`: Too big: expected array to have <=5 items')
     expect(text).toContain('The schema for this event:\n\n    queries: string[]')
     expect(text).toContain('The actor has not moved.')
+  })
+
+  it('names a refused value and points at describe, without the schema, when every issue is about a value', () => {
+    // The issue already says what was wrong with the value, and reprinting the schema spends the driver's context. The
+    // first line has to say where the schema is, or a driver that needs it cannot find it (ADR-0021).
+    const text = render(rejection({ targets: [], valueOnly: true, message: 'a value in the payload was refused. Call describe plan.submit to see its schema.', issues: [{ path: 'queries', message: 'not reported: "lint"' }], schema: '{\n  queries: string[]\n}' }))
+    expect(lines(text).slice(0, 5)).toEqual(['Rejected: a value in the payload was refused. Call describe plan.submit to see its schema.', '', '- `queries`: not reported: "lint"', '', 'The actor has not moved.'])
+    expect(text).not.toContain('string[]')
   })
 
   it('opens on the same word whatever the reason, which is what the drive protocol now points at', () => {

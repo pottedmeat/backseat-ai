@@ -270,6 +270,7 @@ export const prReview = createMachine({
                     code: 'custom',
                     path: ['checks'],
                     message: `not reported: ${missing.map((name) => `"${name}"`).join(', ')}. Report every check named in this run, passed or not.`,
+                    params: { refuses: 'value' },
                   })
               }),
           // `changed` and `namedChecks` accumulate: `output` carries `changed` as the record of every file the run
