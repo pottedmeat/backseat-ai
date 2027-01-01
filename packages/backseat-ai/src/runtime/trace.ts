@@ -37,7 +37,7 @@ export type TraceEntry = {
   /** The actor the call touched: the argument for actor commands, the new id for `create`. */
   actorId?: string
   exitCode: 0 | 1 | 2
-  /** Exactly what was printed: the response on 0 and 2, the `{ error }` on 1, `{ error, usage }` for a usage error. */
+  /** The structured response on 0 and 2, the `{ error }` on 1, `{ error, usage }` for a usage error. */
   response: unknown
 }
 

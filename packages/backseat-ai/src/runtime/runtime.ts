@@ -301,8 +301,8 @@ export function createRuntime(options: RuntimeOptions): Runtime {
     const schema = contractOf(enabled, before.context)
     const validated = validatePayload(schema, payload)
     if (!validated.ok) {
-      const valueRefused: RejectionDetail = validated.valueOnly ? { valueOnly: true, message: `a value in the payload was refused. Call describe ${type} to see its schema.` } : {}
-      return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema), ...valueRefused })
+      const valueOnlyDetail: RejectionDetail = validated.valueOnly ? { valueOnly: true, message: `a value in the payload was refused. Call describe ${type} to see its schema.` } : {}
+      return reject('invalid-payload', { issues: validated.issues, schema: renderSchema(schema), ...valueOnlyDetail })
     }
 
     const full: { type: string; [key: string]: unknown } = { type, ...validated.data }

@@ -200,7 +200,7 @@ work that depends on it: a plan before the edits, or the gaps before another rou
 and keeps nothing. Add an `assign` only when something later reads the field
 ([`style.md`](./style.md#store-nothing-unread)).
 
-### A refinement says when it is about a value
+### Which checks are about a value
 
 A refused payload is answered with its schema, unless every issue is about a value
 ([`driving.md`](./driving.md#rejections)). Backseat can't tell which a refinement checks, since one may report an unknown
@@ -229,7 +229,11 @@ the limit, the pattern or only the format's name (`Invalid ISO date`), and when 
 `z.string().regex(/^[0-9a-f]{40}$/, 'send the full commit sha')`.
 A `z.stringFormat` always needs one, as its third argument: zod says only `Invalid` and the format's name.
 So does a built-in format narrowed by an option, such as `z.url({ hostname })`, `z.url({ protocol })` or
-`z.email({ pattern })`, as `error` beside the option: zod says only `Invalid URL`, even of a valid URL on another host.
+`z.email({ pattern })`, as `error` beside the option: zod says only `Invalid URL` or
+`Invalid email address`, even of a valid URL on another host.
+
+An issue for a missing, wrongly typed or unrecognized field is not about a value, so it prints the schema. So does an
+enum, literal or template literal mismatch.
 
 ## `effect`
 

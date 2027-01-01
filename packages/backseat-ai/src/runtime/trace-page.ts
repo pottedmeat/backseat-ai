@@ -428,7 +428,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
         (r.issues ? '<ul>' + r.issues.map(function (i) { return '<li>' + esc(i.message || json(i)) + (i.path ? ' <span class="mono muted">at ' + esc([].concat(i.path).join('.')) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '') +
         (r.pending ? '<ul>' + r.pending.map(function (p) { return '<li>' + esc(p.state) + ' (' + esc(p.src) + '): <span class="mono">' + esc(p.children.map(lastSeg).join(', ')) + '</span></li>'; }).join('') + '</ul>' : '') +
         (r.message ? '<div style="margin-top:6px">' + esc(r.message) + '</div>' : '') +
-        (r.schema ? '<pre class="block" style="margin-top:8px">' + esc(r.schema) + '</pre>' : '') + '</div>');
+        // The record keeps the schema either way; a valueOnly rejection was answered without it (ADR-0021).
+        (r.schema ? (r.valueOnly ? '<div class="lbl" style="margin-top:8px">schema, not shown to the driver</div>' : '') +
+          '<pre class="block" style="margin-top:8px">' + esc(r.schema) + '</pre>' : '') + '</div>');
     }
     if (c.summary) {
       var s0 = r.state[0] || {}, a = arrivalOf(c);
@@ -466,9 +468,9 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       h += full('the brief', '<div class="quiet">machines ' + esc(r.machines.map(function (m2) { return m2.name; }).join(', ')) +
         ' &middot; commands ' + esc(Object.keys(r.commands || {}).join(', ')) + '</div>');
     }
-    var printed = json(r);
-    h += row('printed', '<details><summary>the response as printed <span class="quiet">' + fmtBytes(printed.length) +
-      '</span></summary><pre class="block" style="max-height:420px;overflow:auto">' + esc(printed) + '</pre></details>', true);
+    var recorded = json(r);
+    h += row('recorded', '<details><summary>the response as recorded <span class="quiet">' + fmtBytes(recorded.length) +
+      '</span></summary><pre class="block" style="max-height:420px;overflow:auto">' + esc(recorded) + '</pre></details>', true);
     return '<div class="detail">' + h + '</div></div>';
   };
 

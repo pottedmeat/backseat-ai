@@ -387,9 +387,7 @@ With the schema it reads `the payload does not match the schema.` Without it, th
 `a value in the payload was refused. Call describe ${type} to see its schema.`
 ```
 
-A length, range, format, multiple or whole number that zod checks itself is about a value. An issue for a missing, wrongly
-typed or unrecognized field is not, nor is an enum, literal or template literal mismatch. A refinement's `custom`
-issue counts as about a value only when its author marks it ([`machines.md`](./machines.md#a-refinement-says-when-it-is-about-a-value)).
+[`machines.md`](./machines.md#which-checks-are-about-a-value) says which issues are about a value.
 
 **`refused`** and **`action-failed`** carry the thrown message, so a `RejectedEvent` should say what to do instead.
 After `action-failed` the same event can be sent again. One refused for a reused id is refused again until that

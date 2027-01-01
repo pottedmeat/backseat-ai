@@ -591,33 +591,6 @@ describe('send', () => {
     expect(asRejection(await rt.send('m1', { type: 'record', id: 'stale' })).message).toBe('a value in the payload was refused. Call describe record to see its schema.')
   })
 
-  it('takes an unknown field a strict schema refuses as needing the schema', () => {
-    // Zod names only the field it did not recognize; the right name is in the schema (ADR-0021).
-    expect(validatePayload(z.strictObject({ id: z.string().min(2) }), { id: 'x', extra: 1 })).toMatchObject({ ok: false, valueOnly: false })
-  })
-
-  it("takes zod's own length, range and multiple checks as about a value, since the message gives the limit", () => {
-    // A schema reprinted beside a limit the driver was just told spends its context on nothing new (ADR-0021).
-    const fields: Array<[z.ZodType, unknown]> = [[z.string().max(2), 'long'], [z.array(z.string()).min(2), ['s']], [z.number().min(5), 3], [z.number().multipleOf(5), 3]]
-    for (const [field, value] of fields) expect(validatePayload(z.object({ field }), { field: value })).toMatchObject({ ok: false, valueOnly: true })
-  })
-
-  it('takes a fraction where a whole number is asked as about a value, though zod calls it a type', () => {
-    // The field is there and holds a number, and the message says which kind; the schema would add nothing (ADR-0021).
-    const count = z.object({ count: z.number().int() })
-    expect(validatePayload(count, { count: 1.5 })).toMatchObject({ ok: false, valueOnly: true })
-    expect(validatePayload(count, { count: 'one' })).toMatchObject({ ok: false, valueOnly: false })
-  })
-
-  it('takes a template literal mismatch as needing the schema, though zod calls it a format', () => {
-    // Zod says only "Invalid input", so without the schema the driver is never told what to send (ADR-0021).
-    const template = z.object({ ref: z.templateLiteral(['PR-', z.number()]) })
-    expect(validatePayload(template, { ref: '12' })).toMatchObject({ ok: false, valueOnly: false })
-    // A pattern's message names the pattern, so it stays about a value.
-    const pattern = z.object({ ref: z.string().regex(/^PR-\d+$/) })
-    expect(validatePayload(pattern, { ref: '12' })).toMatchObject({ ok: false, valueOnly: true })
-  })
-
   it('rejects unknown events before they reach the actor at all', async () => {
     const rt = runtime()
     await rt.create('lead')
@@ -672,6 +645,35 @@ describe('send', () => {
     expect(done.targets).toEqual([])
     expect('output' in done).toBe(false)
     expect(asRejection(await rt.send('r1', { type: 'finish' })).reason).toBe('actor-done')
+  })
+})
+
+describe('payload validation', () => {
+  it('takes an unknown field a strict schema refuses as needing the schema', () => {
+    // Zod names only the field it did not recognize; the right name is in the schema (ADR-0021).
+    expect(validatePayload(z.strictObject({ id: z.string().min(2) }), { id: 'x', extra: 1 })).toMatchObject({ ok: false, valueOnly: false })
+  })
+
+  it("takes zod's own length, range and multiple checks as about a value, since the message gives the limit", () => {
+    // A schema reprinted beside a limit the driver was just told spends its context on nothing new (ADR-0021).
+    const fields: Array<[z.ZodType, unknown]> = [[z.string().max(2), 'long'], [z.array(z.string()).min(2), ['s']], [z.number().min(5), 3], [z.number().multipleOf(5), 3]]
+    for (const [field, value] of fields) expect(validatePayload(z.object({ field }), { field: value })).toMatchObject({ ok: false, valueOnly: true })
+  })
+
+  it('takes a fraction where a whole number is asked as about a value, though zod calls it a type', () => {
+    // The field is there and holds a number, and the message says which kind; the schema would add nothing (ADR-0021).
+    const count = z.object({ count: z.number().int() })
+    expect(validatePayload(count, { count: 1.5 })).toMatchObject({ ok: false, valueOnly: true })
+    expect(validatePayload(count, { count: 'one' })).toMatchObject({ ok: false, valueOnly: false })
+  })
+
+  it('takes a template literal mismatch as needing the schema, though zod calls it a format', () => {
+    // Zod says only "Invalid input", so without the schema the driver is never told what to send (ADR-0021).
+    const template = z.object({ ref: z.templateLiteral(['PR-', z.number()]) })
+    expect(validatePayload(template, { ref: '12' })).toMatchObject({ ok: false, valueOnly: false })
+    // A pattern's message names the pattern, so it stays about a value.
+    const pattern = z.object({ ref: z.string().regex(/^PR-\d+$/) })
+    expect(validatePayload(pattern, { ref: '12' })).toMatchObject({ ok: false, valueOnly: true })
   })
 })
 
